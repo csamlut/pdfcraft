@@ -16,6 +16,9 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     // The fork keeps craft-update's upstream release feed (repo `pdfcraft`), so only the display
     // name and the accent colour are overridden: the firm's name and gold replace ArtCraft's red.
     name: "Samlut PDF",
+    // No developer line: the prompt would otherwise credit ArtCraft, whose release feed this fork
+    // still reads. Empty renders nothing (see `card_header` in the vendored craft-update).
+    developer: "",
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
     accent: Some([0xC5, 0xA5, 0x5A]),
     ..craft_update::suite::PDFCRAFT
