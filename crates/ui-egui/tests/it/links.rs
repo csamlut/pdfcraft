@@ -1,5 +1,5 @@
-//! Community links: the Discord button is one click away everywhere; Help menu, About dialog and
-//! home screen open the ArtCraft and Samlut PDF pages.
+//! Community links: Help menu, About dialog and home screen open the ArtCraft and Samlut PDF
+//! pages. The shell offers no Discord server.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -17,19 +17,18 @@ fn harness(setup: impl FnOnce(&mut SamlutPdfApp) + 'static) -> Harness<'static, 
     h
 }
 
+/// Discord is gone from the shell: no title-bar button, no Help command, no link.
 #[test]
-fn discord_button_in_the_top_bar_opens_discord() {
-    let mut h = harness(|_| {});
-    h.get_by_label("Discord").click();
-    h.run_steps(2);
-    assert_eq!(h.state().last_opened_url.as_deref(), Some(links::DISCORD));
-    assert_eq!(links::DISCORD, "https://discord.gg/artcraft");
+fn the_shell_no_longer_offers_discord() {
+    let h = harness(|_| {});
+    assert!(h.query_by_label("Discord").is_none(), "no Discord button in the title bar");
+    assert!(!links::LINKS.iter().any(|l| l.command == "help.discord"), "no Discord link");
+    assert!(pdfcraft_engine::commands::command("help.discord").is_none(), "no Discord command");
 }
 
 #[test]
 fn home_screen_links() {
     for (label, url) in [
-        ("Join our Discord", links::DISCORD),
         ("Samlut PDF web page", "https://getartcraft.com/apps/pdfcraft"),
         ("Samlut PDF on GitHub", "https://github.com/storytold/pdfcraft"),
         ("ArtCraft website", "https://getartcraft.com"),
@@ -50,7 +49,7 @@ fn home_community_card_closes_for_this_run() {
     h.run_steps(2);
     assert!(h.state().community_card_closed);
     assert!(h.query_by_label("Join the ArtCraft community").is_none());
-    assert!(h.query_by_label("Join our Discord").is_none());
+    assert!(h.query_by_label("Samlut PDF web page").is_none());
     // Not remembered: a fresh app shows the card again.
     assert!(!SamlutPdfApp::new().community_card_closed);
 }
@@ -64,9 +63,9 @@ fn about_dialog_shows_the_brand_and_links() {
         app.dialog = Some(Dialog::About);
     });
     assert!(h.query_all_by_label("ArtCraft").count() >= 2, "the mark and the wordmark (alt text)");
-    h.get_by_label("Join our Discord").click();
+    h.get_by_label("Samlut PDF web page").click();
     h.run_steps(2);
-    assert_eq!(h.state().last_opened_url.as_deref(), Some(links::DISCORD));
+    assert_eq!(h.state().last_opened_url.as_deref(), Some(links::APP_PAGE));
 }
 
 #[test]

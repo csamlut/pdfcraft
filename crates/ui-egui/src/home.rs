@@ -95,7 +95,7 @@ pub fn show(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
                             widgets::artcraft_mark(ui, 28.0);
                             ui.vertical(|ui| {
                                 ui.label(egui::RichText::new(tl!("Join the ArtCraft community")).font(theme::semibold(15.0)));
-                                ui.label(egui::RichText::new(tl!("Get help, share feedback and follow development on Discord.")).color(t.text_muted));
+                                ui.label(egui::RichText::new(tl!("Get help, share feedback and follow development.")).color(t.text_muted));
                             });
                             // Closed for this run only: the card is back on the next launch.
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
