@@ -1357,3 +1357,28 @@ fn a_long_bulleted_list_keeps_every_bullet_with_its_item() {
     assert_eq!(paragraphs.len(), 150, "{paragraphs:?}");
     assert!(paragraphs.iter().enumerate().all(|(n, p)| *p == format!("\u{F0B7} item {n};")), "{paragraphs:?}");
 }
+
+/// The spreadsheet export is a real workbook: a worksheet per page, text as rows, a detected
+/// table as cells, and a plainly numeric cell as a number so a column of figures can be summed.
+#[test]
+fn xlsx_is_a_workbook_with_a_sheet_per_page() {
+    let zip = xlsx(&[page()], "Report");
+    let types = part(&zip, "[Content_Types].xml");
+    assert!(types.contains("/xl/workbook.xml") && types.contains("/xl/worksheets/sheet1.xml"), "{types}");
+    assert!(part(&zip, "_rels/.rels").contains("xl/workbook.xml"));
+    assert!(part(&zip, "docProps/core.xml").contains("<dc:title>Report</dc:title>"));
+    assert!(part(&zip, "xl/workbook.xml").contains("<sheet name=\"Page 1\""));
+    assert!(part(&zip, "xl/styles.xml").contains("gray125"), "readers need the second fill");
+    let sheet = part(&zip, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("Annual Report") && sheet.contains("&lt;body&gt;"), "{sheet}");
+
+    // A page break is a worksheet of its own, and the workbook names both.
+    let two = xlsx(&[page(), page()], "Report");
+    assert!(part(&two, "[Content_Types].xml").contains("/xl/worksheets/sheet2.xml"));
+    assert!(part(&two, "xl/workbook.xml").contains("name=\"Page 2\""));
+
+    // A detected table's cells land in the sheet, and its reading becomes a number.
+    let table = part(&xlsx(&[table_page()], "Invoice"), "xl/worksheets/sheet1.xml");
+    assert!(table.contains(">37414.00</v>"), "a figure is a number cell: {table}");
+    assert!(table.contains("Meter") && table.contains("Reading"), "{table}");
+}

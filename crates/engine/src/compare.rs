@@ -153,10 +153,12 @@ impl Session {
     }
 }
 
-/// Export a PDF ▸ Word, PowerPoint, HTML or RTF.
+/// Export a PDF ▸ Word, Excel, PowerPoint, HTML or RTF.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfficeFormat {
     Docx,
+    /// A spreadsheet: one worksheet per page, paragraphs as rows and detected tables as cells.
+    Xlsx,
     Pptx,
     Html,
     /// CSS-free HTML that preserves text and inline images but drops colours and layout styling.
@@ -169,6 +171,7 @@ impl OfficeFormat {
     pub fn extension(self) -> &'static str {
         match self {
             OfficeFormat::Docx => "docx",
+            OfficeFormat::Xlsx => "xlsx",
             OfficeFormat::Pptx => "pptx",
             OfficeFormat::Html => "html",
             OfficeFormat::HtmlSimple => "html",
@@ -180,6 +183,7 @@ impl OfficeFormat {
     pub fn from_extension(ext: &str) -> Option<OfficeFormat> {
         match ext.to_ascii_lowercase().as_str() {
             "docx" => Some(OfficeFormat::Docx),
+            "xlsx" => Some(OfficeFormat::Xlsx),
             "pptx" => Some(OfficeFormat::Pptx),
             "html" | "htm" => Some(OfficeFormat::Html),
             "rtf" => Some(OfficeFormat::Rtf),
@@ -189,7 +193,19 @@ impl OfficeFormat {
     }
 }
 
-/// A Word, PowerPoint, HTML, RTF or Markdown export ([`crate::Document::export_office_checked`]).
+/// The text a filled field shows: the display text of the options it has chosen, else its value.
+/// A push button has none, and an unfilled field is left to its label.
+fn field_text(f: &pdfcraft_forms::Field) -> String {
+    if !f.selected.is_empty() {
+        let chosen: Vec<&str> = f.selected.iter().filter_map(|i| f.options.get(*i)).map(|(_, shown)| shown.as_str()).collect();
+        if !chosen.is_empty() {
+            return chosen.join(", ");
+        }
+    }
+    f.value.join(", ")
+}
+
+/// A Word, Excel, PowerPoint, HTML, RTF or Markdown export ([`crate::Document::export_office_checked`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OfficeExport {
     /// The exported file.
@@ -248,6 +264,10 @@ impl crate::Document {
         // Each image object is encoded once and shared by every place that draws it.
         let mut encoded: HashMap<ObjRef, PreparedImage> = HashMap::new();
         let mut image_bytes = image_budget;
+        // A filled form's answers live in its widgets' appearances, not in the page's content, so
+        // an export of a form would carry every label and none of the answers. Each value joins
+        // its page at the widget's box, which is what the viewer draws there.
+        let fields = pdfcraft_forms::fields(cos);
         let pages = self
             .info
             .pages
@@ -282,8 +302,30 @@ impl crate::Document {
                             color: b.color,
                             rotation: b.rotation - f64::from(info.rotation),
                         }
-                    })
-                    .collect();
+                    });
+                let mut blocks: Vec<pdfcraft_export::Block> = blocks.collect();
+                for f in &fields {
+                    let text = field_text(f);
+                    if text.trim().is_empty() {
+                        continue;
+                    }
+                    for w in f.widgets.iter().filter(|w| w.page == Some(i)) {
+                        blocks.push(pdfcraft_export::Block {
+                            // The value follows the label that names it, so a format that joins
+                            // them keeps a word space between.
+                            space_around: [true, true],
+                            text: text.clone(),
+                            rect: visible_rect(w.rect),
+                            // The appearance's own size is in its stream, which this does not
+                            // read: the box is what is known, and a field's box is one line.
+                            size: ((w.rect[3] - w.rect[1]).abs() * 0.6 * unit).clamp(4.0, 24.0),
+                            bold: false,
+                            italic: false,
+                            color: [0.0; 3],
+                            rotation: 0.0 - f64::from(info.rotation),
+                        });
+                    }
+                }
                 let placed = if images { pdfcraft_edit::reading_images(cos, i).unwrap_or_default() } else { Vec::new() };
                 let mut over_budget = false;
                 let images = placed
@@ -329,14 +371,15 @@ impl crate::Document {
     /// [`Self::export_office`], and the pages whose text it had to leave out
     /// ([`OfficeExport::truncated_pages`]).
     pub fn export_office_checked(&self, format: OfficeFormat) -> OfficeExport {
-        // RTF and Markdown leave pictures out.
+        // RTF, Markdown and Excel leave pictures out.
         let (pages, truncated_pages) =
-            self.export_pages_checked(!matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown), MAX_EXPORT_IMAGE_BYTES);
+            self.export_pages_checked(!matches!(format, OfficeFormat::Rtf | OfficeFormat::Markdown | OfficeFormat::Xlsx), MAX_EXPORT_IMAGE_BYTES);
         let title = self.info.title.clone().unwrap_or_else(|| self.name.trim_end_matches(".pdf").to_string());
         // Word and HTML name the document's language (`/Lang`), so spelling is checked in it.
         let language = self.initial_view().language;
         let bytes = match format {
             OfficeFormat::Docx => pdfcraft_export::docx_with_language(&pages, &title, language.as_deref()),
+            OfficeFormat::Xlsx => pdfcraft_export::xlsx(&pages, &title),
             OfficeFormat::Pptx => pdfcraft_export::pptx(&pages, &title),
             OfficeFormat::Html => pdfcraft_export::html_with_language(&pages, &title, language.as_deref()).into_bytes(),
             OfficeFormat::HtmlSimple => pdfcraft_export::html_simple_with_language(&pages, &title, language.as_deref()).into_bytes(),
