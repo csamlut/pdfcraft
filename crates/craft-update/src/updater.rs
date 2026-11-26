@@ -703,12 +703,21 @@ fn install(app: &'static App, installed: &self_update::Install, mut release: Rel
     self_update::prepare_update(app, installed, &release, platform, &http, &paths, &Stop::default(), &mut |_| {}, &|| Ok(()), Some(version))
 }
 
-/// Download in the prompt: the release page, when it is a safe web link (an app may build its
-/// `Release` from its own feed or cache, so the link isn't always one GitHub's parser checked).
-/// A link that fails the check falls back to the app's releases page: the prompt has closed, so
-/// Download must still open something.
+/// Download in the prompt: the file this machine would install when the release names one, so the
+/// browser saves an installer instead of opening a page to pick from; else the release page, when
+/// it is a safe web link (an app may build its `Release` from its own feed or cache, so the link
+/// isn't always one GitHub's parser checked). A link that fails the check falls back to the app's
+/// releases page: the prompt has closed, so Download must still open something.
 fn download_action(app: &App, release: &Release) -> Action {
     let safe = crate::release::safe_web_link;
+    if let Some(platform) = Platform::current() {
+        let stems: Vec<&str> = app.stems().collect();
+        if let Some((asset, _)) = crate::platform::pick_asset(release, &stems, platform, platform.download_kinds())
+            && safe(&asset.url)
+        {
+            return Action::OpenUrl(asset.url.clone());
+        }
+    }
     if safe(&release.html_url) {
         return Action::OpenUrl(release.html_url.clone());
     }
@@ -774,6 +783,24 @@ mod tests {
         }
         let broken = App::new("x", "X", "x", "a|b/c");
         assert_eq!(download_action(&broken, &Release { html_url: "javascript:x".into(), ..newer() }), Action::None);
+    }
+
+    /// Download saves the file this machine would install, when the release names one; a release
+    /// with nothing to install still opens a page.
+    #[test]
+    fn download_saves_the_file_this_machine_installs() {
+        let Some(platform) = Platform::current() else { return };
+        let Some(token) = platform.tokens().first().copied() else { return };
+        let ext = platform.download_kinds().first().map_or(".zip", |k| k.suffix());
+        let name = format!("photocraft-9.0.0-{token}{ext}");
+        let url = format!("https://github.com/storytold/photocraft/releases/download/v9.0.0/{name}");
+        let release = Release {
+            assets: vec![crate::release::Asset { name, size: 1, url: url.clone(), sha256: None }],
+            ..newer()
+        };
+        assert_eq!(download_action(&PHOTOCRAFT, &release), Action::OpenUrl(url));
+        // Nothing this machine can install: the releases page, as before.
+        assert_eq!(download_action(&PHOTOCRAFT, &newer()), Action::OpenUrl(PHOTOCRAFT.releases_url()));
     }
 
     pub(super) fn newer() -> Release {
