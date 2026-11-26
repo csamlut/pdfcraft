@@ -1,55 +1,47 @@
-# PdfCraft app icon
+# Samlut PDF app icon
 
-<img src="pdfcraft-small.svg" alt="PdfCraft app icon: an engraved lion's head on red" width="128">
+<img src="pdfcraft.svg" alt="Samlut PDF app icon: the 550 Biltmore lion in gold on black" width="128">
 
-**Creature:** a lion, in a frontal head-and-shoulders portrait, mane running off the bottom of the tile.
+**Mark:** the lion medallion of **550 Biltmore Way**, the firm's office building (as printed on its
+tenant directory form), recoloured to the firm's black and gold: gold `#C5A55A` lion and mane on a
+near-black `#0A0A0A` tile. The medallion is the source artwork; nothing is redrawn — only the bronze
+is mapped to gold and the tile is inverted to black.
 
-**Style:** an engraving (woodcut-weight line work) portrait in the Crafting Apps "owl template" framing:
-a full-bleed colour field, no frame or roundel, the animal looking at the viewer and filling the tile.
+**Why this mark:** the firm is a tenant at 550 Biltmore (Suite 200) and the lion is the building's own
+sign. The earlier mark in this fork was the firm's "SC" favicon monogram from the brand kit; the lion
+replaced it at the owner's request.
 
-**Palette:** exactly three colours.
+**Tile:** `viewBox="0 0 512 512"`, a rounded square with `rx=112`. Windows and Linux icons use the
+full-bleed tile; macOS icons put it on Apple's grid.
 
-| Colour | Hex | Used for |
-|---|---|---|
-| Ink | `#0b0b0c` | line work and the figure's contour |
-| Paper | `#efe9dc` | the figure (the lion's silhouette) |
-| PdfCraft red (app colour) | `#b70228` | the full-bleed field |
-
-**Tile:** `viewBox="0 0 512 512"`, a rounded square with `rx=112` that clips everything. Windows and Linux
-icons use the full-bleed tile. macOS icons put it on Apple's grid (an 824 px body centred on a transparent
-1024 px canvas).
-
-**Provenance:** the project owner's original drawing, made in ArtCraft (2880 px, keyed to the palette), then
-vectorised (potrace; no filtering or warping).
-Licence: [LICENSE.txt](LICENSE.txt) (`MIT OR Apache-2.0`, like the repo).
+**PDF file icon:** a gold page with a folded corner and black rules on the same black tile, so a PDF
+in Explorer reads as a document next to the lion app icon.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `pdfcraft.svg` | the master vector (traced at 2048 px); every PNG, `.ico` and `.icns` is rendered from it |
-| `pdfcraft-small.svg` | a lighter vector (traced at 1024 px) for places where size matters, such as this README |
-| `pdfcraft-1024.png` | 1024 px on Apple's grid; also the runtime Dock icon on macOS |
-| `pdfcraft.icns` | macOS icon (16–1024 px) |
-| `pdfcraft.ico` | Windows icon (16–256 px), embedded in `pdfcraft.exe` by `apps/pdfcraft/build.rs` |
-| `pdfcraft-document.svg` | Windows PDF file icon master: a Lucide document outline, red badge and outlined PDF lettering; no font dependency |
-| `pdfcraft-document.ico` | Windows PDF file icon (16–256 px), embedded as resource 2 in `pdfcraft.exe` |
+| `pdfcraft.svg` | the master; embeds the 512 px PNG, since the mark is a recoloured medallion, not vector art |
+| `pdfcraft-small.svg` | a copy for placeholders such as this README |
+| `pdfcraft-1024.png` | 1024 px; also the runtime Dock icon on macOS |
+| `pdfcraft.ico` | Windows icon (16–256 px), embedded in `samlutpdf.exe` by `apps/pdfcraft/build.rs` |
+| `pdfcraft-document.svg` / `pdfcraft-document.ico` | Windows PDF file icon, embedded as resource 2 |
 | `hicolor/<n>x<n>/apps/ai.storyteller.pdfcraft.png` | Linux hicolor theme, 16–512 px; the 256 px one is the runtime icon on Windows and Linux |
 | `hicolor/scalable/apps/ai.storyteller.pdfcraft.svg` | Linux scalable icon (copy of the master) |
 
-Where it shows: `apps/pdfcraft/src/main.rs` sets the window icon (Dock, taskbar, Alt-Tab, launcher) and the
-Wayland app id `ai.storyteller.pdfcraft`; `packaging/linux/ai.storyteller.pdfcraft.desktop` names the
-hicolor icon.
+Windows PDF files use resource 2 (`"samlutpdf.exe",-2`) when Samlut PDF is chosen as the default
+reader; the app keeps resource 1.
 
-Windows PDF files use resource 2 (`"pdfcraft.exe",-2`) when PdfCraft is chosen as the default
-reader; the app keeps resource 1. The document outline is adapted from Lucide `file-text`
-1.49.0 (ISC); its badge and outlined lettering are original (`MIT OR Apache-2.0`), covered by
-[LICENSE-document.txt](LICENSE-document.txt). Both icons are embedded, requiring no runtime
-sidecar. This provides a file type icon; first-page thumbnails still need a thumbnail provider.
+`pdfcraft.icns` is still the upstream lion-esque ICNS: this machine has no ICNS writer, so the macOS
+bundle keeps the old mark. Every Windows and Linux surface is rebranded.
 
 ## Regenerate
 
 ```sh
-packaging/icons.sh        # needs resvg and python3; iconutil (macOS) for the .icns
-cargo xtask assets        # then update the sha256 values in ATTRIBUTION.toml and run with --write
+brand/make_samlut_icons.py      # reads the medallion out of the tenant directory form on K:
+cargo xtask assets --write      # then update the sha256 values in ATTRIBUTION.toml
 ```
+
+The script reads the medallion from
+`K:\550 Building\Digital Directory\Digital Directory Form.pdf` (page 1, the embedded header logo).
+A copy of the trimmed source is kept at `brand/src/` on the build host.

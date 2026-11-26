@@ -7,7 +7,7 @@ use crate::canvas::{DocView, Fit, PageLayout};
 use crate::panes::{Place, TabDrop};
 use crate::tab_context::Action;
 use crate::theme::{self, ThemePreference, Tokens};
-use crate::{Dialog, Mode, PdfCraftApp, PropsTab, RightPanel, icons, widgets, window_controls};
+use crate::{Dialog, Mode, SamlutPdfApp, PropsTab, RightPanel, icons, widgets, window_controls};
 
 /// Height of the tab strip when it doubles as the macOS title bar (#789). AppKit draws the traffic
 /// lights itself, centred in the standard 28 pt title-bar band at the top of the window, and moving
@@ -31,7 +31,7 @@ const STRIP_BUTTON: f32 = 28.0;
 
 /// Draw the window's tab strip: home and open controls, shrinkable and scrollable document tabs with drag
 /// reordering, and platform window controls.
-pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+pub fn tab_strip(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     // macOS: the strip is the 28 pt title bar, so the traffic lights are centred in it; tabs and
     // buttons shrink to keep a margin above and below.
@@ -285,7 +285,7 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 }
 
 /// The right-click menu on the title bar's theme button.
-fn appearance_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+fn appearance_menu(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
     if ui.button(tl!("Appearance settings…")).clicked() {
         app.dialog = Some(Dialog::Preferences);
         ui.close();
@@ -293,7 +293,7 @@ fn appearance_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 }
 
 /// A document tab's right-click menu, in any strip: the choice is left in `action`.
-fn tab_menu(app: &PdfCraftApp, ui: &mut egui::Ui, index: usize, action: &mut Option<Action>) {
+fn tab_menu(app: &SamlutPdfApp, ui: &mut egui::Ui, index: usize, action: &mut Option<Action>) {
     let Some(view) = app.views.get(index) else { return };
     let (tab, id) = (view.view_key(), view.id);
     if ui.button(tl!("Close Tab")).clicked() {
@@ -329,7 +329,7 @@ fn tab_menu(app: &PdfCraftApp, ui: &mut egui::Ui, index: usize, action: &mut Opt
 /// over split view's other pane, a hint shows where it would go instead, and letting go puts it
 /// there (`crate::panes`). `busy` is a close or menu choice this frame, which wins. Returns the
 /// pointer's x while the tab moves along the strip, for scrolling at the strip's edges.
-fn tab_drag(app: &mut PdfCraftApp, ui: &egui::Ui, slots: &[(usize, Rect)], dragged: Option<(usize, bool)>, place: Place, busy: bool) -> Option<f32> {
+fn tab_drag(app: &mut SamlutPdfApp, ui: &egui::Ui, slots: &[(usize, Rect)], dragged: Option<(usize, bool)>, place: Place, busy: bool) -> Option<f32> {
     let (from, released) = dragged?;
     let pos = ui.ctx().pointer_latest_pos()?;
     match app.drop_target(pos, place) {
@@ -368,7 +368,7 @@ fn tab_drag(app: &mut PdfCraftApp, ui: &egui::Ui, slots: &[(usize, Rect)], dragg
 
 /// The tab strip of split view's second pane, in `strip`: its tabs share the width (no scrolling),
 /// and are clicked, closed, moved along and dragged to the other pane as in the main strip.
-pub(crate) fn pane_tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: Rect, place: Place) {
+pub(crate) fn pane_tab_strip(app: &mut SamlutPdfApp, ui: &mut egui::Ui, strip: Rect, place: Place) {
     let t = Tokens::get(ui.ctx());
     ui.painter().rect_filled(strip, 0.0, t.titlebar);
     ui.painter().hline(strip.x_range(), strip.bottom() - 0.5, Stroke::new(1.0, t.divider));
@@ -586,7 +586,7 @@ const MODE_BAR_RIGHT: f32 = 3.0 * 32.0 + 3.0 * 4.0 + 8.0;
 /// Narrowest search field the mode bar shows; below it the field becomes an icon button.
 const MODE_BAR_SEARCH_MIN: f32 = 140.0;
 
-pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+pub fn mode_bar(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     // The document in the active tab may hide the menu or the tools (`crate::viewer_prefs`).
     let hidden = app.hidden_interface();
@@ -699,7 +699,7 @@ fn rail_field(ui: &mut egui::Ui, t: &Tokens, edit: egui::TextEdit<'_>) -> egui::
 
 /// Draw the right tool rail with page navigation, history, zoom, rotation and page-display controls for the
 /// active view.
-pub fn right_rail(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+pub fn right_rail(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let Some((index, id)) = app.active_ids() else { return };
     let Some(doc) = app.session.get(id) else { return };

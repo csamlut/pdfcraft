@@ -1,4 +1,4 @@
-//! Project automation for PdfCraft, run via `cargo xtask <command>`.
+//! Project automation for Samlut PDF, run via `cargo xtask <command>`.
 
 use std::process::ExitCode;
 
@@ -34,7 +34,7 @@ const COMMANDS: &[(&str, &str, Command)] = &[
     ("license-check", "Offline source licence documents, attribution and metadata", license_check::run),
     ("assets", "Enforce the asset policy (AGENTS.md §1) against ATTRIBUTION.toml; --write regenerates ATTRIBUTION.md", assets::run),
     ("corpus", "Fetch the pinned pdf.js test corpus into corpus/ (git-ignored) and verify it; --update-pin re-records the pin", gates::corpus),
-    ("check", "Robustness sweep over corpus/ with pdfcraft-cli; fails on crashes or regressions vs xtask/baselines", gates::check),
+    ("check", "Robustness sweep over corpus/ with samlutpdf-cli; fails on crashes or regressions vs xtask/baselines", gates::check),
     ("fuzz", "Mutation fuzzing of open/render/edit/save in child processes; findings in fuzz-out/ (--time 300)", fuzz::run),
     ("parity", "Validate parity/acrobat-features.toml against the registry, tools and tests; report progress (--json, --partial)", parity::run),
     (

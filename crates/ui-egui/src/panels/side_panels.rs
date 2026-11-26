@@ -11,7 +11,7 @@ use craft_ui::panes::{Edge, PaneContent, PaneHost, PaneLabels, PaneRequest, Pane
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Mode, PdfCraftApp};
+use crate::{Mode, SamlutPdfApp};
 
 /// Default width of the Tools pane.
 pub const TOOLS_WIDTH: f32 = 272.0;
@@ -61,8 +61,8 @@ pub enum ToolsSide {
     Right,
 }
 
-/// The saved side panel layout. Which side panel is open stays in `PdfCraftApp::right` and the
-/// Tools pane's open state in `PdfCraftApp::left_open`.
+/// The saved side panel layout. Which side panel is open stays in `SamlutPdfApp::right` and the
+/// Tools pane's open state in `SamlutPdfApp::left_open`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SidePanels {
     /// The one setting that places the Tools pane; [`SidePanels::tools_edge`] is its only reader
@@ -285,7 +285,7 @@ fn migrate(old: &Value) -> Option<Restored> {
 }
 
 /// What `ui.panel` and `ui.state` report.
-pub fn state(app: &PdfCraftApp) -> Value {
+pub fn state(app: &SamlutPdfApp) -> Value {
     let panels = &app.side_panels;
     json!({
         "tools_side": panels.tools_side,
@@ -298,7 +298,7 @@ pub fn state(app: &PdfCraftApp) -> Value {
 }
 
 /// `ui.panel {panel, open?, width?}` and `ui.dock.reset` (`reset`).
-pub fn command(app: &mut PdfCraftApp, reset: bool, params: &Value) -> Result<Value, String> {
+pub fn command(app: &mut SamlutPdfApp, reset: bool, params: &Value) -> Result<Value, String> {
     if reset {
         app.side_panels = SidePanels::default();
         app.left_open = true;
@@ -327,7 +327,7 @@ pub fn command(app: &mut PdfCraftApp, reset: bool, params: &Value) -> Result<Val
 }
 
 struct Content<'a> {
-    app: &'a mut PdfCraftApp,
+    app: &'a mut SamlutPdfApp,
 }
 
 impl PaneContent<Pane> for Content<'_> {
@@ -377,7 +377,7 @@ fn state_of(panels: &SidePanels, pane: Pane) -> PaneState {
 }
 
 /// The panes that show this frame, outermost first on a shared edge.
-fn open_panes(app: &PdfCraftApp) -> Vec<Pane> {
+fn open_panes(app: &SamlutPdfApp) -> Vec<Pane> {
     let mut open = Vec::new();
     // Read mode hides the tools, not the navigation panes.
     if app.left_open && app.mode != Mode::Read {
@@ -416,7 +416,7 @@ fn keep_resize_edges_off_scrollbars(ui: &mut egui::Ui, host: egui::Id, open: &[P
 }
 
 /// Draws the rail and the open panes. Call after the top bars and before the central panel.
-pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+pub fn show(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
     if let Some(panel) = app.right {
         app.last_right = panel;
     }

@@ -1,12 +1,20 @@
-PdfCraft app icon (pdfcraft.svg, pdfcraft-small.svg and every file derived from them in this
-directory: pdfcraft-1024.png, pdfcraft.icns, pdfcraft.ico, hicolor/).
+Samlut PDF app icon (pdfcraft.svg, pdfcraft-small.svg and every file derived from them in this
+directory: pdfcraft-1024.png, pdfcraft.icns, pdfcraft.ico, pdfcraft-document.svg,
+pdfcraft-document.ico, hicolor/).
 
-Original artwork made for this project by the project owner, drawn in ArtCraft and vectorised for
-PdfCraft (no third-party material). Licensed like the rest of PdfCraft, under either of
+The mark is the lion medallion of 550 Biltmore Way, the office building where the firm is a tenant.
+It was taken from the building's tenant directory form as issued to tenants and was not redrawn:
+only the bronze was mapped to gold and the surround to black.
+
+  source   K:\550 Building\Digital Directory\Digital Directory Form.pdf (page 1, header logo)
+           same file: https://... (see ATTRIBUTION.toml); the building is managed by
+           Cushman & Wakefield, the mark itself belongs to the building
+
+For this fork the generated icon files are licensed like the rest of the repository, under either of
 
   * Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
   * MIT license (https://opensource.org/licenses/MIT)
 
 at your option.
 
-Regenerate the derived files with packaging/icons.sh.
+Regenerate with brand/make_samlut_icons.py on the build host; see README.md in this directory.

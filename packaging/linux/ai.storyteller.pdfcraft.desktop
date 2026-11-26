@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=PdfCraft
+Name=Samlut PDF
 GenericName=PDF Editor
 Comment=Read, organize, combine, split and secure PDFs
-Exec=pdfcraft %U
-TryExec=pdfcraft
+Exec=samlutpdf %U
+TryExec=samlutpdf
 Icon=ai.storyteller.pdfcraft
 Terminal=false
 StartupNotify=true

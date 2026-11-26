@@ -1,6 +1,6 @@
-//! Windows only: embed version info (VERSIONINFO) into `pdfcraft-cli.exe`, so Explorer's
-//! Details tab, `(Get-Item pdfcraft-cli.exe).VersionInfo` and inventory tools can read the version
-//! and publisher, as they can for `pdfcraft.exe` (`apps/pdfcraft/build.rs`).
+//! Windows only: embed version info (VERSIONINFO) into `samlutpdf-cli.exe`, so Explorer's
+//! Details tab, `(Get-Item samlutpdf-cli.exe).VersionInfo` and inventory tools can read the version
+//! and publisher, as they can for `samlutpdf.exe` (`apps/pdfcraft/build.rs`).
 //!
 //! On every other target this does nothing. A missing resource compiler is a warning, so a
 //! cross-compile from macOS or Linux still links, unless `PDFCRAFT_REQUIRE_WINRES=1` turns it
@@ -26,16 +26,18 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
     let mut res = winresource::WindowsResource::new();
-    res.set("ProductName", "PdfCraft")
-        .set("FileDescription", "PdfCraft command-line tool")
-        .set("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "pdfcraft-cli.exe")
-        .set("InternalName", "pdfcraft-cli");
+    res.set("ProductName", "Samlut PDF")
+        .set("FileDescription", "Samlut PDF command-line tool")
+        .set("CompanyName", "Samlut & Company")
+        .set("LegalCopyright", "Copyright (c) Samlut & Company and the PdfCraft contributors. MIT OR Apache-2.0.")
+        .set("LegalCopyright", "Copyright (c) the Samlut PDF contributors. MIT OR Apache-2.0.")
+        .set("OriginalFilename", "samlutpdf-cli.exe")
+        .set("InternalName", "samlutpdf-cli");
     if let Err(e) = res.compile() {
         if std::env::var_os("PDFCRAFT_REQUIRE_WINRES").is_some() {
             println!("cargo::error=embedding Windows resources failed: {e}");
             return;
         }
-        println!("cargo:warning=pdfcraft-cli.exe built without version resources: {e}");
+        println!("cargo:warning=samlutpdf-cli.exe built without version resources: {e}");
     }
 }

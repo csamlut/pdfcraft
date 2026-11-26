@@ -25,7 +25,7 @@ pub enum ThemePreference {
 
 impl ThemePreference {
     /// The colours to draw. `system` is what the operating system says, `None` when it says
-    /// nothing; `fallback` is supplied by the caller. PdfCraft uses Light for an unknown desktop.
+    /// nothing; `fallback` is supplied by the caller. Samlut PDF uses Light for an unknown desktop.
     pub fn resolve(self, system: Option<bool>, fallback: ThemeKind) -> ThemeKind {
         match self {
             Self::Light => ThemeKind::Light,
@@ -86,36 +86,36 @@ impl Tokens {
                 icon: Color32::from_rgb(0x44, 0x44, 0x4B),
                 hover: Color32::from_rgb(0xF0, 0xF0, 0xF3),
                 pressed: Color32::from_rgb(0xE4, 0xE4, 0xE9),
-                selected: Color32::from_rgb(0xE6, 0xEE, 0xFD),
-                accent: Color32::from_rgb(0x1B, 0x63, 0xE0),
-                accent_text: Color32::from_rgb(0x17, 0x55, 0xC4),
-                accent_soft: Color32::from_rgb(0xE3, 0xEC, 0xFD),
+                selected: Color32::from_rgb(0xE7, 0xE0, 0xCC),
+                accent: Color32::from_rgb(0x1A, 0x36, 0x5D),
+                accent_text: Color32::from_rgb(0x2A, 0x4A, 0x7F),
+                accent_soft: Color32::from_rgb(0xEE, 0xE8, 0xD8),
                 field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                badge_new: Color32::from_rgb(0x1B, 0x63, 0xE0),
+                badge_new: Color32::from_rgb(0x1A, 0x36, 0x5D),
                 page_shadow: Color32::from_black_alpha(34),
                 radius: 6,
             },
             ThemeKind::Dark => Self {
                 kind,
-                titlebar: Color32::from_rgb(0x1B, 0x1B, 0x1E),
-                chrome: Color32::from_rgb(0x26, 0x26, 0x2A),
-                panel: Color32::from_rgb(0x26, 0x26, 0x2A),
-                pasteboard: Color32::from_rgb(0x19, 0x19, 0x1C),
-                card: Color32::from_rgb(0x2E, 0x2E, 0x33),
-                border: Color32::from_rgb(0x3C, 0x3C, 0x43),
-                divider: Color32::from_rgb(0x33, 0x33, 0x39),
-                text: Color32::from_rgb(0xEC, 0xEC, 0xEF),
-                text_muted: Color32::from_rgb(0xAE, 0xAE, 0xB6),
-                text_faint: Color32::from_rgb(0x97, 0x97, 0x9E),
-                icon: Color32::from_rgb(0xD4, 0xD4, 0xDA),
-                hover: Color32::from_rgb(0x34, 0x34, 0x3A),
-                pressed: Color32::from_rgb(0x3E, 0x3E, 0x45),
-                selected: Color32::from_rgb(0x23, 0x3A, 0x63),
-                accent: Color32::from_rgb(0x4B, 0x8B, 0xF5),
-                accent_text: Color32::from_rgb(0x8C, 0xB6, 0xFA),
-                accent_soft: Color32::from_rgb(0x24, 0x36, 0x57),
-                field: Color32::from_rgb(0x1E, 0x1E, 0x22),
-                badge_new: Color32::from_rgb(0x3D, 0x7D, 0xEE),
+                titlebar: Color32::from_rgb(0x0B, 0x15, 0x22),
+                chrome: Color32::from_rgb(0x0F, 0x1B, 0x2E),
+                panel: Color32::from_rgb(0x0F, 0x1B, 0x2E),
+                pasteboard: Color32::from_rgb(0x08, 0x10, 0x1C),
+                card: Color32::from_rgb(0x13, 0x21, 0x3A),
+                border: Color32::from_rgb(0x25, 0x36, 0x52),
+                divider: Color32::from_rgb(0x1B, 0x2A, 0x44),
+                text: Color32::from_rgb(0xE8, 0xEC, 0xF1),
+                text_muted: Color32::from_rgb(0xA0, 0xAD, 0xBF),
+                text_faint: Color32::from_rgb(0x8A, 0x99, 0xAC),
+                icon: Color32::from_rgb(0xC9, 0xD2, 0xDE),
+                hover: Color32::from_rgb(0x18, 0x2B, 0x48),
+                pressed: Color32::from_rgb(0x1F, 0x35, 0x59),
+                selected: Color32::from_rgb(0x26, 0x39, 0x5C),
+                accent: Color32::from_rgb(0xC5, 0xA5, 0x5A),
+                accent_text: Color32::from_rgb(0xD4, 0xBA, 0x7A),
+                accent_soft: Color32::from_rgb(0x1F, 0x2E, 0x4B),
+                field: Color32::from_rgb(0x0E, 0x19, 0x2B),
+                badge_new: Color32::from_rgb(0xC5, 0xA5, 0x5A),
                 page_shadow: Color32::from_black_alpha(120),
                 radius: 6,
             },
@@ -354,7 +354,7 @@ fn font_definitions_for_platform(prefer_hans: bool, platform: FontPolicyPlatform
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         let data = FontData::from_static(bytes);
-        let data = if ["Inter", "Inter-Medium", "Inter-SemiBold", "JetBrainsMono"].contains(&name) {
+        let data = if ["Inter", "Inter-Medium", "Inter-SemiBold", "JetBrainsMono", "DMSans", "DMSans-Medium", "DMSans-SemiBold"].contains(&name) {
             data.tweak(primary_font_tweak(platform, name))
         } else {
             on_interface_baseline(data)
@@ -366,7 +366,16 @@ fn font_definitions_for_platform(prefer_hans: bool, platform: FontPolicyPlatform
     add(&mut fonts, "Inter-Medium", include_bytes!("../../../assets/fonts/Inter-Medium.ttf"));
     add(&mut fonts, "Inter-SemiBold", include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"));
     add(&mut fonts, "JetBrainsMono", include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"));
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "Inter".to_owned());
+    // The firm's own faces, ahead of Inter: DM Sans is the body/interface font and Cormorant
+    // Garamond the display serif of the Samlut & Company design system. Inter stays behind them
+    // as the fallback it already was, and is still the face written into a PDF.
+    add(&mut fonts, "DMSans", include_bytes!("../../../assets/fonts/DMSans-Regular.ttf"));
+    add(&mut fonts, "DMSans-Medium", include_bytes!("../../../assets/fonts/DMSans-Medium.ttf"));
+    add(&mut fonts, "DMSans-SemiBold", include_bytes!("../../../assets/fonts/DMSans-SemiBold.ttf"));
+    add(&mut fonts, "CormorantGaramond-Bold", include_bytes!("../../../assets/fonts/CormorantGaramond-Bold.ttf"));
+    add(&mut fonts, "CormorantGaramond-Regular", include_bytes!("../../../assets/fonts/CormorantGaramond-Regular.ttf"));
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "DMSans".to_owned());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(1, "Inter".to_owned());
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "JetBrainsMono".to_owned());
     // Keep missing Latin/Cyrillic letters in the app's own faces (for example Bulgarian ѝ,
     // absent from JetBrains Mono), before egui's defaults or optional system/CJK fallbacks.
@@ -404,7 +413,7 @@ fn font_definitions_for_platform(prefer_hans: bool, platform: FontPolicyPlatform
         }
     }
     let fallback: Vec<String> = fonts.families[&FontFamily::Proportional].clone();
-    for (fam, primary) in [("medium", "Inter-Medium"), ("semibold", "Inter-SemiBold")] {
+    for (fam, primary) in [("medium", "DMSans-Medium"), ("semibold", "DMSans-SemiBold"), ("display", "CormorantGaramond-Bold")] {
         let mut stack = vec![primary.to_owned()];
         stack.extend(fallback.iter().cloned());
         fonts.families.insert(FontFamily::Name(fam.into()), stack);
@@ -420,6 +429,10 @@ pub fn medium(size: f32) -> FontId {
 }
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
+}
+/// The firm's serif (Cormorant Garamond bold) for the wordmark and headings.
+pub fn display(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("display".into()))
 }
 
 /// Install the palette, widget styling, text sizes and right-to-left flag for the chosen theme.

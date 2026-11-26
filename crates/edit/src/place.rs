@@ -115,13 +115,13 @@ pub(crate) fn add_page_resources(
     Ok(())
 }
 
-pub(crate) const WRAP_OPEN: &[u8] = b"q %PdfCraft\n";
+pub(crate) const WRAP_OPEN: &[u8] = b"q %Samlut PDF\n";
 
 /// Starts with an end of line, so a comment left open at the end of the content before it
 /// can't swallow the `Q`. Older files have the close without it.
-pub(crate) const WRAP_CLOSE: &[u8] = b"\nQ %PdfCraft\n";
+pub(crate) const WRAP_CLOSE: &[u8] = b"\nQ %Samlut PDF\n";
 
-pub(crate) const OLD_WRAP_CLOSE: &[u8] = b"Q %PdfCraft\n";
+pub(crate) const OLD_WRAP_CLOSE: &[u8] = b"Q %Samlut PDF\n";
 
 /// Whether `bytes` are a wrapper's close: canonical `EMC` closures, then the existing
 /// graphics closures. Legacy closes without the leading newline remain valid on their own.
@@ -149,7 +149,7 @@ pub(crate) fn wrapper_role(doc: &Document, o: &Object) -> Option<bool> {
         return None;
     }
     let Object::Stream(stream) = &*doc.resolve(o) else { return None };
-    // Wrappers are a few bytes; one that decodes to more isn't PdfCraft's.
+    // Wrappers are a few bytes; one that decodes to more isn't Samlut PDF's.
     let bytes = stream.decoded_within(64 * 1024).ok()?;
     if bytes == WRAP_OPEN { Some(true) } else { is_wrap_close(&bytes).then_some(false) }
 }
@@ -181,7 +181,7 @@ pub(crate) enum Isolation {
     /// The content parses cleanly with balanced `q`/`Q` and closed text objects and paths.
     /// `suffix`: the stream from which the content leaves graphics state set (or a comment open)
     /// that a mark on top must not inherit, so it needs a wrapper from there to the end.
-    /// `wrappers`: PdfCraft wrapper pairs (open, close) as stream indexes.
+    /// `wrappers`: Samlut PDF wrapper pairs (open, close) as stream indexes.
     /// `marked`: unfinished marked-content sequences to close before a new mark.
     Clean { suffix: Option<usize>, wrappers: Vec<(usize, usize)>, marked: usize },
     /// The content could not be read that precisely (it doesn't decode, is too large, or has
@@ -277,7 +277,7 @@ pub(crate) fn isolation(doc: &Document, list: &[Object]) -> Isolation {
             b"q" if op.operands.is_empty() && stack.len() < ISOLATION_MAX_DEPTH => stack.push(first),
             b"Q" if op.operands.is_empty() => match stack.pop() {
                 Some(open) => {
-                    // Only a standalone PdfCraft wrapper pair may later be removed again.
+                    // Only a standalone Samlut PDF wrapper pair may later be removed again.
                     let wrap = |i: usize| list.get(i).is_some_and(|o| stream_tag(doc, o).as_deref() == Some("Wrap"));
                     if wrap(open)
                         && wrap(first)
@@ -337,7 +337,7 @@ fn fail_after_mark_placement(kind: MarkKind) -> Result<(), EditError> {
 
 /// Put content on a page, tagged `tag` (see [`place`]). On top, whatever graphics state the
 /// content before leaves set (a `cm`, a clip, text state…) must not reach the mark, including
-/// content appended after an earlier PdfCraft wrapper by another tool (#3084): the stretch of
+/// content appended after an earlier Samlut PDF wrapper by another tool (#3084): the stretch of
 /// content that leaves state set is wrapped in q/Q, once. Any known unfinished marked-content
 /// sequences are closed at the end too, so hidden optional content cannot hide the new mark; when
 /// their number is unknown, nothing is placed on top. Returns the new content stream.
