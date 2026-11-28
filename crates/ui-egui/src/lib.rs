@@ -19,6 +19,9 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     // No developer line: the prompt would otherwise credit ArtCraft, whose release feed this fork
     // still reads. Empty renders nothing (see `card_header` in the vendored craft-update).
     developer: "",
+    // Releases come from this fork's own repository, not the app this was forked from: the update
+    // prompt, its Download button and the release notes all follow this.
+    repo: "csamlut/pdfcraft",
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
     accent: Some([0xC5, 0xA5, 0x5A]),
     ..craft_update::suite::PDFCRAFT

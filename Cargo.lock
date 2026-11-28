@@ -4265,7 +4265,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "chrono",
  "craft-update",
@@ -4290,7 +4290,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-a11y"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "pdfcraft-content",
  "pdfcraft-cos",
@@ -4301,7 +4301,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-annot"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "hayro-syntax",
  "pdfcraft-cos",
@@ -4313,7 +4313,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-audit"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "pdfcraft-content",
  "pdfcraft-cos",
@@ -4324,7 +4324,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-automation"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4348,7 +4348,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-cli"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "base64 0.23.1",
  "pdfcraft-audit",
@@ -4366,11 +4366,11 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-compare"
-version = "0.21.1"
+version = "0.21.2"
 
 [[package]]
 name = "pdfcraft-content"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "hayro-syntax",
  "pdfcraft-cos",
@@ -4378,7 +4378,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-cos"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "chrono",
  "hayro-syntax",
@@ -4395,7 +4395,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-create"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "encoding_rs",
  "hayro-ccitt",
@@ -4415,7 +4415,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-crypt"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "aes",
  "md-5",
@@ -4428,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-edit"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "hayro-syntax",
  "icu_segmenter",
@@ -4447,7 +4447,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-engine"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "chrono",
  "craft-docpath",
@@ -4491,14 +4491,14 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-export"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "pdfcraft-filters"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "fax",
  "flate2",
@@ -4511,7 +4511,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-fonts"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "harfrust",
  "pdfcraft-cos",
@@ -4521,7 +4521,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-forms"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "hayro-syntax",
  "pdfcraft-content",
@@ -4534,11 +4534,11 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-geom"
-version = "0.21.1"
+version = "0.21.2"
 
 [[package]]
 name = "pdfcraft-js"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "boa_engine",
  "chrono",
@@ -4546,7 +4546,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-measure"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "pdfcraft-annot",
  "pdfcraft-content",
@@ -4559,14 +4559,14 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-model"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "pdfcraft-cos",
 ]
 
 [[package]]
 name = "pdfcraft-ocr"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "ocrs",
  "pdfcraft-fonts",
@@ -4581,7 +4581,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-ocr-worker"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "js-sys",
  "pdfcraft-ocr",
@@ -4591,7 +4591,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-optimize"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "image",
  "pdfcraft-annot",
@@ -4608,11 +4608,11 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-oracle"
-version = "0.21.1"
+version = "0.21.2"
 
 [[package]]
 name = "pdfcraft-organize"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "hayro-syntax",
  "pdfcraft-content",
@@ -4623,7 +4623,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-platform"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "async-channel",
  "futures-lite",
@@ -4634,7 +4634,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-prc"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "flate2",
  "proptest",
@@ -4643,7 +4643,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-prc-render"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "flate2",
  "pdfcraft-prc",
@@ -4652,7 +4652,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-preflight"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "flate2",
  "pdfcraft-content",
@@ -4663,7 +4663,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-print"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "craft-print",
  "log",
@@ -4678,7 +4678,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-redact"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "aho-corasick",
  "pdfcraft-annot",
@@ -4702,7 +4702,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-render"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "bytemuck",
  "flate2",
@@ -4726,7 +4726,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-sign"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -4765,11 +4765,11 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-testkit"
-version = "0.21.1"
+version = "0.21.2"
 
 [[package]]
 name = "pdfcraft-ui-egui"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -4828,7 +4828,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-web"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "craft-web-api",
  "craft-web-host",
@@ -4843,7 +4843,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-xfa"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -4857,7 +4857,7 @@ dependencies = [
 
 [[package]]
 name = "pdfcraft-xfdf"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "base64 0.23.1",
  "pdfcraft-annot",
