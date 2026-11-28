@@ -20,8 +20,8 @@
   <icon type="stock">ai.storyteller.pdfcraft</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
   <url type="homepage">https://getartcraft.com/apps/pdfcraft</url>
-  <url type="bugtracker">https://github.com/storytold/pdfcraft/issues</url>
-  <url type="help">https://github.com/storytold/pdfcraft</url>
+  <url type="bugtracker">https://github.com/csamlut/pdfcraft/issues</url>
+  <url type="help">https://github.com/csamlut/pdfcraft</url>
   <url type="contact">https://getartcraft.com/apps/pdfcraft</url>
   <categories>
     <category>Office</category>

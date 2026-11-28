@@ -9,7 +9,7 @@ version = "0.21.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
-repository = "https://github.com/storytold/pdfcraft"
+repository = "https://github.com/csamlut/pdfcraft"
 
 [workspace.dependencies]
 # Small, revision-bound UI drafts; the existing engine remains the owner of PDF edits/history.

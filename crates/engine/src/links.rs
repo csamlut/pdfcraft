@@ -9,7 +9,9 @@ pub const APP: &str = "pdfcraft";
 
 pub const WEBSITE: &str = "https://getartcraft.com";
 pub const APP_PAGE: &str = "https://getartcraft.com/apps/pdfcraft";
-pub const GITHUB: &str = "https://github.com/storytold/pdfcraft";
+/// This fork's own repository. The app is built from here, and its releases live here too
+/// (`UPDATE_APP.repo`), so "source" and "updates" agree.
+pub const GITHUB: &str = "https://github.com/csamlut/pdfcraft";
 
 /// A link and the registry command that opens it.
 #[derive(Clone, Copy, Debug)]
