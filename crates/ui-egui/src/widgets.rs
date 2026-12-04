@@ -658,11 +658,18 @@ pub fn artcraft_mark(ui: &mut egui::Ui, size: f32) -> Response {
 /// repository's asset rules say a fork must remove them: this mark is what replaces them, in the
 /// About card and on the Home community card. The *name* stays where it is accurate (the app page
 /// and the community are ArtCraft's); the marks do not.
+///
+/// The PNG, not `assets/app-icon/pdfcraft-small.svg`: that file is an SVG whose one `<image>` holds a
+/// base64 PNG, and the SVG loader renders it blank. This is a real PNG, which the installed image
+/// loader handles. The mark is the same artwork as the window icon.
 pub fn samlut_mark(ui: &mut egui::Ui, size: f32) -> Response {
     ui.add(
-        egui::Image::from_bytes("bytes://samlut-mark.svg", include_bytes!("../../../assets/app-icon/pdfcraft-small.svg"))
-            .fit_to_exact_size(vec2(size, size))
-            .alt_text("Samlut & Company"),
+        egui::Image::from_bytes(
+            "bytes://samlut-mark.png",
+            include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png"),
+        )
+        .fit_to_exact_size(vec2(size, size))
+        .alt_text("Samlut & Company"),
     )
 }
 
