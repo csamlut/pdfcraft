@@ -14710,9 +14710,206 @@ fn grouped_existing_thai_body_edits_saves_reopens_and_undo_restores_original_gly
     assert_eq!(ok(&mut a, "content_list", json!({"doc":reopened}))["count"], 0, "editing existing text must not create Add Text objects");
 }
 
-/// A clean copy must never overwrite its own source, and must refuse a dirty document instead of
-/// silently dropping unsaved edits. Driven through the real dispatch, with the source hashed before
-/// and after a refusal, an error and a success.
+/// A wholly original filled AcroForm: one page carrying `body`, and one text field per `fields`
+/// entry, each with a value. Fixed names and values, so the expectations below never come from an
+/// export.
+fn acroform_fixture(fields: &[(&str, &str)], body: &str) -> Vec<u8> {
+    let mut objects: Vec<(u32, String)> = Vec::new();
+    let first_field = 10;
+    let field_ids: Vec<u32> = (0..fields.len() as u32).map(|i| first_field + i).collect();
+    let refs: Vec<String> = field_ids.iter().map(|i| format!("{i} 0 R")).collect();
+    let content = format!("BT /F1 12 Tf 40 700 Td ({body}) Tj ET");
+    objects.push((1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 3 0 R >>".into()));
+    objects.push((2, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>".into()));
+    objects.push((3, format!("<< /Fields [{}] /DA (/Helv 0 Tf 0 g) >>", refs.join(" "))));
+    objects.push((
+        4,
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Annots [{}] >>",
+            refs.join(" ")
+        ),
+    ));
+    objects.push((5, format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len())));
+    for (i, (name, value)) in fields.iter().enumerate() {
+        let y = 600 - (i as i64) * 40;
+        objects.push((
+            field_ids[i],
+            format!(
+                "<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /V ({value}) /Rect [40 {y} 300 {}] /P 4 0 R >>",
+                y + 20
+            ),
+        ));
+    }
+    // A real xref, one subsection per run of consecutive numbers, plus the free head.
+    let mut body_bytes: Vec<u8> = b"%PDF-1.7\n".to_vec();
+    let mut offsets: Vec<(u32, usize)> = Vec::new();
+    for (n, text) in &objects {
+        offsets.push((*n, body_bytes.len()));
+        body_bytes.extend_from_slice(format!("{n} 0 obj\n{text}\nendobj\n").as_bytes());
+    }
+    let xref = body_bytes.len();
+    body_bytes.extend_from_slice(b"xref\n0 1\n0000000000 65535 f \n");
+    let nums: Vec<u32> = objects.iter().map(|(n, _)| *n).collect();
+    let mut i = 0;
+    while i < objects.len() {
+        let mut j = i;
+        while j + 1 < objects.len() && nums[j + 1] == nums[j] + 1 {
+            j += 1;
+        }
+        body_bytes.extend_from_slice(format!("{} {}\n", nums[i], nums[j] - nums[i] + 1).as_bytes());
+        for k in i..=j {
+            body_bytes.extend_from_slice(format!("{:010} 00000 n \n", offsets[k].1).as_bytes());
+        }
+        i = j + 1;
+    }
+    body_bytes.extend_from_slice(format!("trailer\n<< /Size 50 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+    body_bytes
+}
+
+/// Every part of an exported file as one searchable string: an OOXML package's entries are inflated
+/// (through the dev-dependency that is already here), anything else is read, and entities are
+/// unescaped so `&` compares as `&`.
+fn exported_text(path: &Path) -> String {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let raw = match ext {
+        "xlsx" | "docx" | "pptx" => inflate_zip_parts(&bytes),
+        // Markdown escapes punctuation that would otherwise mean something (`1234\.56`, `\&`), which
+        // is correct output: undo it the same way HTML entities are undone.
+        "md" | "markdown" => unescape_markdown(&String::from_utf8_lossy(&bytes)),
+        _ => String::from_utf8_lossy(&bytes).into_owned(),
+    };
+    raw.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+}
+
+/// Drop Markdown's backslash escapes before punctuation.
+fn unescape_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek().is_some_and(|n| !n.is_alphanumeric() && *n != '\\') {
+            out.push(chars.next().unwrap_or(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Concatenate every entry of a zip. Sizes come from the central directory, because a streaming
+/// writer may leave zeros in the local header.
+fn inflate_zip_parts(bytes: &[u8]) -> String {
+    use std::io::Read as _;
+    fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+        hay.windows(needle.len()).position(|w| w == needle)
+    }
+    let mut out = String::new();
+    let mut cursor = 0usize;
+    while let Some(pos) = find(&bytes[cursor..], b"PK\x01\x02") {
+        let at = cursor + pos;
+        if at + 46 > bytes.len() {
+            break;
+        }
+        let u16_at = |o: usize| u16::from_le_bytes([bytes[at + o], bytes[at + o + 1]]) as usize;
+        let u32_at = |o: usize| u32::from_le_bytes([bytes[at + o], bytes[at + o + 1], bytes[at + o + 2], bytes[at + o + 3]]) as usize;
+        let (method, comp, local) = (u16_at(10), u32_at(20), u32_at(42));
+        if local + 30 <= bytes.len() {
+            let name_len = u16::from_le_bytes([bytes[local + 26], bytes[local + 27]]) as usize;
+            let extra_len = u16::from_le_bytes([bytes[local + 28], bytes[local + 29]]) as usize;
+            let start = local + 30 + name_len + extra_len;
+            if start + comp <= bytes.len() {
+                let data = &bytes[start..start + comp];
+                match method {
+                    0 => out.push_str(&String::from_utf8_lossy(data)),
+                    8 => {
+                        let mut buf = Vec::new();
+                        let _ = flate2::read::DeflateDecoder::new(data).read_to_end(&mut buf);
+                        out.push_str(&String::from_utf8_lossy(&buf));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        cursor = at + 46 + u16_at(28) + u16_at(30) + u16_at(32);
+    }
+    out
+}
+
+/// The strict export regression: a wholly original filled AcroForm, its expected field values fixed
+/// in this test, asserted in *every* promised format with no reduced threshold - TXT included.
+/// Copies of the input and the outputs are kept for an independent check.
+#[test]
+fn export_carries_every_filled_field_value_in_every_promised_format() {
+    const FIELDS: [(&str, &str); 3] = [
+        ("TenantName", "SENTINEL-ALPHA-7731"),
+        ("Amount", "1234.56"),
+        ("Note", "Sentinel note & ampersand"),
+    ];
+    const BODY: &str = "SENTINEL-BODY-TEXT";
+
+    let dir = workdir("export-regression");
+    let pdf = dir.join("acroform-sentinel.pdf");
+    std::fs::write(&pdf, acroform_fixture(&FIELDS, BODY)).unwrap();
+    let keep = Path::new(r"C:\AI\PDF\verify\export-regression");
+    let _ = std::fs::create_dir_all(keep);
+    let _ = std::fs::copy(&pdf, keep.join("acroform-sentinel.pdf"));
+
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "acroform-sentinel.pdf" }))["doc"].as_u64().unwrap();
+
+    // Every format the tool promises, plus the plain-text export. No skipping, no `- 1`.
+    for ext in ["xlsx", "docx", "pptx", "html", "rtf", "md", "txt"] {
+        let tool = if ext == "txt" { "doc_export_text" } else { "doc_export_office" };
+        ok(&mut a, tool, json!({ "doc": doc, "path": format!("out.{ext}") }));
+        let out = dir.join(format!("out.{ext}"));
+        let _ = std::fs::copy(&out, keep.join(format!("acroform-sentinel.{ext}")));
+        let body = exported_text(&out);
+        for (name, value) in FIELDS {
+            assert!(
+                body.contains(value),
+                "{ext}: {name}'s value {value:?} is missing (no reduced threshold). Body: {:?}",
+                body.chars().take(400).collect::<String>()
+            );
+        }
+        assert!(body.contains(BODY), "{ext}: the page text {BODY:?} is missing");
+    }
+}
+
+/// The sibling session's synthetic sources, used read-only: their page text must survive every
+/// promised format too, rotated page included.
+#[test]
+fn export_carries_the_sibling_synthetic_sources_text() {
+    let dir = workdir("export-sibling");
+    let mut a = auto(&dir);
+    let mut seen = 0;
+    for name in ["source-plain.pdf", "source-rot90.pdf"] {
+        let src = Path::new(r"C:\AI\PD Flyer\fixtures\synthetic").join(name);
+        if !src.exists() {
+            continue;
+        }
+        seen += 1;
+        std::fs::copy(&src, dir.join(name)).unwrap();
+        let doc = ok(&mut a, "doc_open", json!({ "path": name }))["doc"].as_u64().unwrap();
+        // The text the engine itself reads out of the source, then looked for in every format.
+        let plain = ok(&mut a, "doc_export_text", json!({ "doc": doc, "path": "source.txt" }));
+        assert!(plain["bytes"].as_u64().unwrap_or(0) > 0, "{name} has text");
+        let expected = std::fs::read_to_string(dir.join("source.txt")).unwrap();
+        let words: Vec<&str> = expected
+            .split_whitespace()
+            .filter(|w| w.len() > 3 && w.chars().all(|c| c.is_ascii_alphanumeric()))
+            .take(3)
+            .collect();
+        assert!(!words.is_empty(), "{name} gave no words to look for");
+        for ext in ["xlsx", "docx", "pptx", "html", "rtf", "md"] {
+            ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": format!("{name}.{ext}") }));
+            let body = exported_text(&dir.join(format!("{name}.{ext}")));
+            for word in &words {
+                assert!(body.contains(word), "{name}.{ext} is missing {word:?}");
+            }
+        }
+    }
+    assert!(seen > 0, "no sibling fixture was found to check");
+}
 #[test]
 fn doc_clean_copy_preserves_the_source_through_dispatch() {
     let dir = workdir("clean-copy-source");
