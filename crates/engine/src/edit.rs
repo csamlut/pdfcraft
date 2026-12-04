@@ -120,6 +120,12 @@ pub enum Edit {
         bold: Option<bool>,
         italic: Option<bool>,
     },
+    /// Mark or unmark a bookmark with the recovered status marker key
+    /// ([`pdfcraft_organize::PDFLYER_STATUS`]): a boolean on the outline item.
+    SetBookmarkMarker {
+        path: Vec<usize>,
+        marked: bool,
+    },
     /// Write `bookmarks` as children of `parent` from child `index` on, or with `replace` in
     /// place of the whole outline (`parent` must then be `[]`). A bookmark whose page this
     /// document lacks is kept without a destination (see [`pdfcraft_organize::import_outline`]).

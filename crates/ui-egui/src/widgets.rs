@@ -652,6 +652,20 @@ pub fn artcraft_mark(ui: &mut egui::Ui, size: f32) -> Response {
     )
 }
 
+/// The firm's own mark — the 550 Biltmore lion — `size` points square.
+///
+/// `docs/brand/`'s ArtCraft name, wordmark and logos are that team's trademarks, and this
+/// repository's asset rules say a fork must remove them: this mark is what replaces them, in the
+/// About card and on the Home community card. The *name* stays where it is accurate (the app page
+/// and the community are ArtCraft's); the marks do not.
+pub fn samlut_mark(ui: &mut egui::Ui, size: f32) -> Response {
+    ui.add(
+        egui::Image::from_bytes("bytes://samlut-mark.svg", include_bytes!("../../../assets/app-icon/pdfcraft-small.svg"))
+            .fit_to_exact_size(vec2(size, size))
+            .alt_text("Samlut & Company"),
+    )
+}
+
 /// Buttons for every community link (`pdfcraft_engine::links`), the app's own page first and
 /// prominent. Returns the registry command of the one clicked.
 pub fn community_links(ui: &mut egui::Ui) -> Option<&'static str> {

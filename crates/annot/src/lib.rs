@@ -34,7 +34,7 @@ pub use create::{
     custom_stamp_size, orient_image_stamp,
 };
 pub use draw::{AppearanceCache, set_appearance, with_missing_appearances, with_missing_appearances_cached};
-pub use info::{PopupInfo, Props, Summary, is_comment_subtype, is_group_subordinate, props, set_info, summaries};
+pub use info::{PopupInfo, Props, Summary, is_comment_subtype, is_group_subordinate, props, set_info, summaries, text_value};
 #[cfg(test)]
 use lookup::{ANNOTS_ENTRIES_COPIED, PageWalk, annot_dict, annot_ref};
 use lookup::{annots, page_ref};
@@ -56,6 +56,11 @@ pub use types::{
 
 pub mod appearance;
 pub mod links;
+pub mod strip;
+pub use strip::{
+    CLEAN_COPY_KEPT, StripReport, annotation_count, annotation_has_appearance, annotation_rect, annotation_subject, annotation_subtype, item_has,
+    item_take, page_object, strip_annotations,
+};
 pub mod text_style;
 
 #[cfg(test)]
