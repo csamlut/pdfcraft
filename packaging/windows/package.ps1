@@ -76,7 +76,7 @@ if (-not $SkipBuild) {
   [Environment]::SetEnvironmentVariable($flagVar, '-C target-feature=+crt-static')
   # Fail the build (rather than warn) if the icon/VERSIONINFO can't be embedded.
   $env:PDFCRAFT_REQUIRE_WINRES = '1'
-  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p pdfcraft -p samlutpdf-cli --target $Target }
+  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p pdfcraft -p pdfcraft-cli --target $Target }
 }
 
 $Bin = Join-Path $TargetDir "$Target\release"
@@ -107,6 +107,11 @@ foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE') {
   Copy-Item (Join-Path $Root $f) $Stage
 }
 Copy-Item (Join-Path $Root 'assets\app-icon\LICENSE-document.txt') $Stage
+# Every typeface the interface embeds lives in assets/fonts and is OFL-1.1, and each OFL requires its
+# licence text to travel with the binary that embeds it. Carried by glob, so a face added there is
+# covered without editing a list here: Inter, JetBrains Mono, Dancing Script, Cormorant Garamond and
+# DM Sans (NOTICE names each of them).
+Copy-Item (Join-Path $Root 'assets\fonts\OFL-*.txt') $Stage
 
 & (Join-Path $PSScriptRoot 'sign.ps1') (Join-Path $Stage 'samlutpdf.exe') (Join-Path $Stage 'samlutpdf-cli.exe')
 
@@ -165,6 +170,9 @@ $Portable = Join-Path $TargetDir "windows-package\pdfcraft-$Version-windows-$Arc
 Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item (Join-Path $Stage '*.exe') $Portable
+# The five builtin font notices, always: the interface embeds those faces in every build, so their
+# OFL texts are not optional. (The craft-fonts notices below are, because that input is.)
+Copy-Item (Join-Path $Stage 'OFL-*.txt') $Portable
 foreach ($f in 'NOTICE', 'LICENSE-document.txt') {
   Copy-Item (Join-Path $Stage $f) $Portable
 }

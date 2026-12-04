@@ -89,14 +89,19 @@ pub(crate) fn appimage_version(name: &str, stems: &[&str]) -> Option<Option<Stri
 }
 
 /// Who our Windows Installer packages name as their publisher.
+///
+/// The fork names the firm, so both strings are accepted: an install made before the package's
+/// publisher changed (and upstream's own, which the fork installs over) must still be found.
 #[cfg_attr(not(windows), allow(dead_code))]
-const PUBLISHER: &str = "Learning Machines LLC";
+const PUBLISHER: &str = "Samlut & Company";
+#[cfg_attr(not(windows), allow(dead_code))]
+const LEGACY_PUBLISHER: &str = "Learning Machines LLC";
 
 /// Whether an uninstall entry's `DisplayName` and `Publisher` are `app`'s, under any name its
 /// installers have registered.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn is_installer_entry(app: &App, display_name: &str, publisher: &str) -> bool {
-    publisher == PUBLISHER && app.names().any(|n| n == display_name)
+    (publisher == PUBLISHER || publisher == LEGACY_PUBLISHER) && app.names().any(|n| n == display_name)
 }
 
 /// Where a Windows install of `app` may keep its exe, in the order to try: the entry's

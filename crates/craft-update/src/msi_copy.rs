@@ -209,11 +209,20 @@ pub(crate) mod windows {
     }
 
     /// The install folder the launcher's per-user wizard records in HKCU, when it recorded one.
+    ///
+    /// Keyed by the publisher, which the fork changed, so both publishers are tried.
     fn recorded_dir(app: &App) -> Option<PathBuf> {
-        let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(r"Software\Learning Machines LLC\{}", app.name)).ok()?;
-        let dir: String = key.get_value("InstallDir").ok()?;
-        let dir = dir.trim();
-        (!dir.is_empty()).then(|| PathBuf::from(dir))
+        for publisher in ["Samlut & Company", "Learning Machines LLC"] {
+            let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(r"Software\{publisher}\{}", app.name)) else {
+                continue;
+            };
+            let Ok(dir) = key.get_value::<String, _>("InstallDir") else { continue };
+            let dir = dir.trim();
+            if !dir.is_empty() {
+                return Some(PathBuf::from(dir));
+            }
+        }
+        None
     }
 }
 

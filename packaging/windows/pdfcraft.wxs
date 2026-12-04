@@ -3,8 +3,8 @@
   <?ifndef HasCraftFontLicences ?>
   <?define HasCraftFontLicences=0 ?>
   <?endif?>
-  <Package Name="SamlutPDF" Manufacturer="Learning Machines LLC" Version="$(var.Version)" UpgradeCode="EA00C367-7270-4C50-9D8B-A7A5C88AD27F" Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="Samlut PDF PDF workbench" Manufacturer="Learning Machines LLC" />
+  <Package Name="SamlutPDF" Manufacturer="Samlut &amp; Company" Version="$(var.Version)" UpgradeCode="EA00C367-7270-4C50-9D8B-A7A5C88AD27F" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Samlut PDF PDF workbench" Manufacturer="Samlut &amp; Company" />
     <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
     <!-- HKLM registrations must never point into a per-user installation (#305). Allow removal
          of an existing installation even if an older MSI let it install per-user. -->
@@ -18,7 +18,7 @@
     <Icon Id="PdfcraftIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="PdfcraftIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://getartcraft.com/apps/pdfcraft" />
-    <Property Id="ARPURLUPDATEINFO" Value="https://getartcraft.com/apps/pdfcraft" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/csamlut/pdfcraft/releases" />
     <Property Id="ARPHELPLINK" Value="https://getartcraft.com/apps/pdfcraft" />
     <!-- Desktop shortcut (#143): on by default for a first install, a checkbox in the full-UI
          welcome dialog, and INSTALLDESKTOPSHORTCUT=0 on the msiexec command line for unattended
@@ -80,6 +80,7 @@
       <ComponentGroupRef Id="CraftFontLicences" />
       <?endif?>
       <ComponentGroupRef Id="PdfcraftFiles" />
+    <ComponentGroupRef Id="BuiltinFontLicences" />
       <ComponentGroupRef Id="PdfcraftModels" />
     </Feature>
   <Property Id="CRAFT_OPTION_1_M" Secure="yes"><RegistrySearch Id="CRAFT_OPTION_1_MSearch" Root="HKLM" Key="Software\Classes\SystemFileAssociations\.pdf\shell\Samlut PDF.Edit" Type="raw" />
@@ -94,6 +95,27 @@
       <Files Include="$(var.DocsDir)\**" />
     </ComponentGroup>
     <?endif?>
+    <!-- The typefaces the interface itself embeds (assets/fonts, staged beside the binaries by
+         package.ps1) are all OFL-1.1, and each OFL requires its licence text to travel with the
+         binary that embeds it. Unconditional, unlike the craft-fonts group above: craft-fonts is an
+         optional build input, these five are in every build. -->
+    <ComponentGroup Id="BuiltinFontLicences" Directory="INSTALLFOLDER">
+      <Component Id="BuiltinOflCormorant" Guid="6B1D9A64-4C22-4E1B-9E33-0A7C5A1B9E01">
+        <File Id="BuiltinOflCormorantTxt" Source="$(var.BinDir)\OFL-cormorantgaramond.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="BuiltinOflDancingScript" Guid="2F7C4E88-9A31-4D6E-B2C4-7E5D3A8F6B02">
+        <File Id="BuiltinOflDancingScriptTxt" Source="$(var.BinDir)\OFL-DancingScript.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="BuiltinOflDmSans" Guid="91A6B2D3-5E47-4C89-A1F2-3B6D9E7C4A03">
+        <File Id="BuiltinOflDmSansTxt" Source="$(var.BinDir)\OFL-dmsans.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="BuiltinOflInter" Guid="C4E8F1A2-7B39-4E5D-8C6A-1D2F3B4E5A04">
+        <File Id="BuiltinOflInterTxt" Source="$(var.BinDir)\OFL-Inter.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="BuiltinOflJetBrainsMono" Guid="3D5F7A91-2C68-4B7E-9A3D-6E8F1C2B7A05">
+        <File Id="BuiltinOflJetBrainsMonoTxt" Source="$(var.BinDir)\OFL-JetBrainsMono.txt" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
     <ComponentGroup Id="PdfcraftFiles" Directory="INSTALLFOLDER">
       <Component Id="PdfcraftApp" Guid="E724C1C6-091F-4E21-A685-80D089FDBE21">
         <File Id="PdfcraftExe" Source="$(var.BinDir)\samlutpdf.exe" KeyPath="yes" />
@@ -116,7 +138,7 @@
              thumbnail, covering part of the page. An empty string means none ("Thumbnail
              Handlers", Microsoft Learn). -->
         <RegistryValue Root="HKMU" Key="Software\Classes\Samlut PDF.Document" Name="TypeOverlay" Value="" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="SamlutPDF.Document" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="Samlut PDF.Document" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\samlutpdf.exe" Name="FriendlyAppName" Value="Samlut PDF" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\samlutpdf.exe\DefaultIcon" Value="&quot;[#PdfcraftExe]&quot;,-2" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\samlutpdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
@@ -125,7 +147,7 @@
         <RegistryValue Root="HKMU" Key="Software\Samlut PDF\Capabilities" Name="ApplicationDescription" Value="Open-source PDF workbench" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Samlut PDF\Capabilities" Name="ApplicationIcon" Value="[#PdfcraftExe],0" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Samlut PDF\Capabilities\FileAssociations" Name=".pdf" Value="Samlut PDF.Document" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="SamlutPDF" Value="Software\Samlut PDF\Capabilities" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Samlut PDF" Value="Software\Samlut PDF\Capabilities" Type="string" />
       <RegistryValue Root="HKMU" Key="Software\Samlut PDF" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
 

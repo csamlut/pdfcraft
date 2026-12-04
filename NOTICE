@@ -22,6 +22,8 @@ list (author, source, license) is in ATTRIBUTION.md.
 - Inter typeface (assets/fonts/Inter-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-Inter.txt.
 - JetBrains Mono typeface (assets/fonts/JetBrainsMono-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-JetBrainsMono.txt.
 - Dancing Script typeface (assets/fonts/DancingScript.ttf), Copyright 2016 The Dancing Script Project Authors — SIL Open Font License 1.1 (Reserved Font Name "Dancing Script"). See assets/fonts/OFL-DancingScript.txt.
+- Cormorant Garamond typeface (assets/fonts/CormorantGaramond-*.ttf), Copyright 2015 The Cormorant Project Authors (https://github.com/CatharsisFonts/Cormorant) — SIL Open Font License 1.1 (Reserved Font Name "Cormorant"). See assets/fonts/OFL-cormorantgaramond.txt. The interface's display face.
+- DM Sans typeface (assets/fonts/DMSans-*.ttf), Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts) — SIL Open Font License 1.1. See assets/fonts/OFL-dmsans.txt. The interface's body face.
 - Fonts from craft-fonts (https://github.com/storytold/craft-fonts), an optional build input
   (CRAFT_FONTS_DIR) that is not part of this repository. Builds made with it, which includes every
   official release, embed the fonts listed in

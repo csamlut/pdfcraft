@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Check the compiled MSI's install scope, publisher, shortcuts, native UI and OCR models, without installing it.
 .EXAMPLE
@@ -44,7 +44,7 @@ function Assert-NoRow([string] $Sql, [string] $What) {
 if ($LASTEXITCODE -ne 0) { throw 'Dual-scope installer contract failed.' }
 $Installer.UILevel = 2
 $manufacturer = Read-Row 'SELECT `Value` FROM `Property` WHERE `Property` = ''Manufacturer''' 1
-Assert-Equal $manufacturer[0] 'Learning Machines LLC' 'MSI manufacturer'
+Assert-Equal $manufacturer[0] 'Samlut & Company' 'MSI manufacturer'
 
 # Embedded craft-fonts must ship their OFL notices; a build without them must not claim any.
 # Check the compiled File table, not only the WiX source, so a staging or component-group mistake
@@ -54,16 +54,39 @@ $fileView = $Database.OpenView('SELECT `FileName` FROM `File`')
 try {
   [void] $fileView.Execute()
   while ($record = $fileView.Fetch()) {
-    $name = $record.StringData(1)
+    # WiX writes a short|long pair when the name is not 8.3; the long name is the interesting one.
+    $name = ($record.StringData(1) -split '\|')[-1]
     if ($name -like '*OFL-*') { $fontNotices += $name }
   }
 } finally { [void] $fileView.Close() }
-if ($CraftFontLicences -eq 1 -and $fontNotices.Count -eq 0) {
+# The five builtin notices are in every build, so they are not "extra": the craft-font contract is
+# about the notices that only a craft-fonts build has.
+$builtinNotices = @('OFL-cormorantgaramond.txt', 'OFL-DancingScript.txt', 'OFL-dmsans.txt', 'OFL-Inter.txt', 'OFL-JetBrainsMono.txt')
+$craftNotices = @($fontNotices | Where-Object { $builtinNotices -notcontains $_ })
+if ($CraftFontLicences -eq 1 -and $craftNotices.Count -eq 0) {
   throw 'the MSI carries no craft-font OFL notices'
 }
-if ($CraftFontLicences -eq 0 -and $fontNotices.Count -gt 0) {
-  throw "the MSI carries craft-font notices that packaging did not stage: $($fontNotices -join ', ')"
+if ($CraftFontLicences -eq 0 -and $craftNotices.Count -gt 0) {
+  throw "the MSI carries craft-font notices that packaging did not stage: $($craftNotices -join ', ')"
 }
+# The five typefaces the interface embeds are not optional: their notices must be in the compiled
+# File table with the right sizes, whether or not craft-fonts was staged. Sizes are content-derived,
+# so a mismatched or empty file cannot pass by its name alone.
+$sizes = @{}
+$sizeView = $Database.OpenView('SELECT `FileName`, `FileSize` FROM `File`')
+try {
+  [void] $sizeView.Execute()
+  while ($record = $sizeView.Fetch()) { $sizes[($record.StringData(1) -split '\|')[-1]] = [int] $record.StringData(2) }
+} finally { [void] $sizeView.Close() }
+foreach ($notice in $builtinNotices) {
+  if (-not $sizes.ContainsKey($notice)) { throw "the MSI is missing the builtin font notice $notice" }
+  $source = Join-Path $PSScriptRoot "..\..\assets\fonts\$notice"
+  $expectedSize = (Get-Item -LiteralPath $source).Length
+  if ($sizes[$notice] -ne $expectedSize) {
+    throw "$notice is $($sizes[$notice]) bytes in the MSI, expected $expectedSize"
+  }
+}
+Write-Output "ok builtin font notices: $($builtinNotices.Count) present, sizes match the repository"
 if ($ExpectedFontNoticesDirectory) {
   . (Join-Path $PSScriptRoot 'font-notices.ps1')
   $expected = @(Get-ChildItem -LiteralPath $ExpectedFontNoticesDirectory -File -Filter 'OFL-*.txt' | ForEach-Object { $_.Name })
