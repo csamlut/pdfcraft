@@ -652,6 +652,122 @@ pub fn artcraft_mark(ui: &mut egui::Ui, size: f32) -> Response {
     )
 }
 
+/// The firm's own mark — the 550 Biltmore lion — `size` points square.
+///
+/// `docs/brand/`'s ArtCraft name, wordmark and logos are that team's trademarks, and this
+/// repository's asset rules say a fork must remove them: this mark is what replaces them, in the
+/// About card and on the Home community card.
+///
+/// The bytes are decoded here rather than handed to `egui::Image::from_bytes`: with this build's
+/// loader stack a `bytes://…png` URI produced egui's broken-image glyph (a red placeholder), so the
+/// mark was invisible while its alt text still reported it. `assets/app-icon/pdfcraft-small.svg` was
+/// worse still - it is an SVG whose single `<image>` holds a base64 PNG, and the SVG loader drew
+/// nothing at all. Decoding with the `image` dependency and caching the texture is self-contained.
+pub fn samlut_mark(ui: &mut egui::Ui, size: f32) -> Response {
+    let texture = samlut_mark_texture(ui.ctx());
+    let response = ui.add(egui::Image::new(&texture).fit_to_exact_size(vec2(size, size)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Samlut & Company"));
+    response
+}
+
+/// The mark's PNG, decoded and uploaded once per context.
+///
+/// Deliberately three phases, because `Context::data_mut` holds the context's write lock while
+/// `load_texture` reads the context again (its input and texture manager): calling `load_texture`
+/// inside the closure is a reentrant lock and does not reliably finish. So: read the cache under a
+/// brief lock, decode and upload with no lock held, then insert under another brief lock.
+///
+/// No `expect` in production (AGENTS.md §4): the asset is fixed, but a bad build must not take the
+/// window down, so an unreadable PNG degrades to a transparent 1x1 mark. The tests below hold the
+/// asset itself to the higher standard.
+fn samlut_mark_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    /// The artwork is a committed asset, so a decode failure is a build problem, not input.
+    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png");
+    let key = egui::Id::new("samlut-mark-texture");
+
+    if let Some(cached) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        return cached;
+    }
+
+    let colour = decode_mark(PNG).unwrap_or_else(|| egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT));
+    let handle = ctx.load_texture("samlut-mark", colour, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(key, handle.clone()));
+    handle
+}
+
+/// Decode the committed artwork; `None` when the bytes are not a PNG this build can read.
+///
+/// The `png` dependency (a normal dependency, unlike the dev-only `image`) is used directly, and any
+/// sample layout is normalised to 8-bit and widened to RGBA, so a palette or greyscale replacement
+/// cannot quietly reintroduce an invisible mark.
+fn decode_mark(png: &[u8]) -> Option<egui::ColorImage> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let size = [info.width as usize, info.height as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, &widen_to_rgba(&buf, info.color_type)))
+}
+
+/// Widen any 8-bit PNG sample layout to RGBA.
+fn widen_to_rgba(bytes: &[u8], kind: png::ColorType) -> Vec<u8> {
+    match kind {
+        png::ColorType::Rgba => bytes.to_vec(),
+        png::ColorType::Rgb => bytes.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Grayscale => bytes.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => bytes.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        // `normalize_to_color8` turns an indexed image into RGB(A) before it reaches here.
+        png::ColorType::Indexed => bytes.to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod mark_tests {
+    use super::*;
+
+    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png");
+
+    /// The artwork itself: a real image, not a flat block, with the lion's gold in it. This is what
+    /// the alt text cannot tell you, and it is the regression for a mark that "loads" and draws
+    /// nothing.
+    #[test]
+    fn the_mark_artwork_is_an_image_with_gold_in_it() {
+        let image = decode_mark(PNG).expect("the committed artwork decodes");
+        assert_eq!(image.size, [128, 128]);
+        let gold = image
+            .pixels
+            .iter()
+            .filter(|p| {
+                let (r, g, b, a) = (p.r() as i32, p.g() as i32, p.b() as i32, p.a());
+                a > 128 && r > 140 && g > 110 && b < 150 && r > b + 40
+            })
+            .count();
+        assert!(gold > 200, "the lion's gold must be in the artwork, found {gold} pixels");
+        let distinct: std::collections::HashSet<[u8; 4]> = image.pixels.iter().map(|p| [p.r(), p.g(), p.b(), p.a()]).collect();
+        assert!(distinct.len() > 20, "not a flat block: {} distinct colours", distinct.len());
+    }
+
+    /// The path the widget uses: decode, upload, and get a texture of the right size.
+    #[test]
+    fn the_mark_texture_loads_at_the_artwork_size() {
+        let ctx = egui::Context::default();
+        assert_eq!(samlut_mark_texture(&ctx).size(), [128, 128]);
+        // Called again, it reuses the texture rather than decoding a second time.
+        assert_eq!(samlut_mark_texture(&ctx).size(), [128, 128]);
+    }
+
+    /// A corrupt or empty asset returns `None` instead of panicking, which is what the production
+    /// path relies on.
+    #[test]
+    fn a_corrupt_asset_decodes_to_none() {
+        assert!(decode_mark(&[]).is_none());
+        assert!(decode_mark(b"not a png at all").is_none());
+        assert!(decode_mark(b"\x89PNG\r\n\x1a\n").is_none(), "a header with no chunks");
+        assert!(decode_mark(&PNG[..PNG.len() / 2]).is_none(), "truncated artwork");
+    }
+}
+
 /// Buttons for every community link (`pdfcraft_engine::links`), the app's own page first and
 /// prominent. Returns the registry command of the one clicked.
 pub fn community_links(ui: &mut egui::Ui) -> Option<&'static str> {
