@@ -7262,11 +7262,14 @@ title = "Export to Excel (.xlsx) with table detection"
 area = "J"
 tier = "P1"
 milestone = "M10"
-status = "planned"
-commands = []
-tools = []
-evidence = []
-notes = ""
+status = "shipped"
+commands = ["export.xlsx"]
+tools = ["doc_export_office"]
+evidence = ["crates/export/src/tests.rs::xlsx_is_a_workbook_with_a_sheet_per_page",
+    "crates/automation/tests/it/automation.rs::export_carries_every_filled_field_value_in_every_promised_format",
+    "crates/engine/src/tests.rs::exporting_office_files_reads_form_xobjects",
+    "crates/automation/tests/it/automation.rs::exporting_office_files_says_which_pages_left_form_text_out"]
+notes = "Upstream listed this as planned for M10; implemented here. One worksheet per page (named Page N), a page line per row, detected tables as cells, plainly numeric text written as numbers, and the answers of filled form fields included - they live in annotations, which the other formats gained at the same time. A page too large for the sheet caps at the format's row and column limits. Text left out of a form XObject is reported rather than silently dropped."
 
 [[feature]]
 id = "create.export-pptx"
@@ -10448,3 +10451,45 @@ commands = []
 tools = []
 evidence = []
 notes = ""
+
+# ==================================================================================================
+# Workpaper slice (2026-12-05): a status stamp, a bookmark status marker, and a clean copy.
+# ==================================================================================================
+
+[[feature]]
+id = "comment.status-stamp"
+title = "Status stamp: a /Stamp annotation with a chosen subject"
+area = "E"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["comment_add"]
+evidence = ["crates/engine/src/clean.rs::a_stamp_is_written_with_an_appearance_and_its_subject_and_survives_a_save"]
+notes = "comment_add's `subj` argument writes the annotation's own subject line, so a workpaper status stamp carries `Status:<text>`. The annotation is a real /Stamp with an /AP /N appearance, placed by centre or by rect; a page rotated by /Rotate keeps its placement because the geometry the caller gives is in display points. Palette subjects `<Set>:<Name>` remain inferred: the name of the marker key below comes from the sibling session's sample, so this claims compatibility with that sample, not with the vendor product."
+
+[[feature]]
+id = "organize.bookmark-status-marker"
+title = "Bookmark status marker with its colour"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["bookmark_mark"]
+evidence = ["crates/engine/src/clean.rs::the_written_marker_is_a_boolean_beside_a_colour"]
+notes = "Sets or clears the recovered boolean marker on an outline item together with its `/C` title colour, in one undo step, because the sample never shows the marker without the colour beside it. `/Keywords` is standard document metadata, not a marker, and is left alone."
+
+[[feature]]
+id = "organize.clean-copy"
+title = "Clean copy (markup and markers stripped, separate output)"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["doc_clean_copy"]
+evidence = ["crates/engine/src/clean.rs::clean_removes_markup_and_markers_and_keeps_what_it_promises",
+    "crates/engine/src/clean.rs::clean_copy_writes_a_separate_file_and_leaves_the_source_alone",
+    "crates/automation/tests/it/automation.rs::doc_clean_copy_preserves_the_source_through_dispatch"]
+notes = "Writes a separate file: every annotation that is not a link or a form field (stamps included, with their pop-ups and replies), every attachment including the nested name tree and the `/AF` references that would keep the same file reachable, and the marker plus `/C` and `/F` on outline items. Page content, text, links, form fields and `/Keywords` stay; links and widgets are the documented exception to \"annotations gone\" because both are annotations themselves. Refuses a destination that is the source file, and refuses a dirty document rather than dropping unsaved edits. Files and `/AF` references are counted apart. A hard link to the source is not detected as the same file."
