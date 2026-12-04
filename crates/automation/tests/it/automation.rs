@@ -14709,3 +14709,49 @@ fn grouped_existing_thai_body_edits_saves_reopens_and_undo_restores_original_gly
     assert_eq!(page_text(&mut a, reopened), [new, old]);
     assert_eq!(ok(&mut a, "content_list", json!({"doc":reopened}))["count"], 0, "editing existing text must not create Add Text objects");
 }
+
+/// A clean copy must never overwrite its own source, and must refuse a dirty document instead of
+/// silently dropping unsaved edits. Driven through the real dispatch, with the source hashed before
+/// and after a refusal, an error and a success.
+#[test]
+fn doc_clean_copy_preserves_the_source_through_dispatch() {
+    let dir = workdir("clean-copy-source");
+    let src = dir.join("source.pdf");
+    std::fs::write(&src, fixture(2)).unwrap();
+    let before = std::fs::read(&src).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "source.pdf" }))["doc"].as_u64().unwrap();
+
+    // The destination *is* the source, spelled differently (`./`): refused, nothing written.
+    let err = a.call("doc_clean_copy", &json!({ "doc": doc, "path": "./source.pdf" })).unwrap_err();
+    assert!(err.to_string().contains("source file"), "{err}");
+    assert_eq!(std::fs::read(&src).unwrap(), before, "refused: the source is untouched");
+
+    // A destination that is a folder: an error, source untouched, no temporary left behind.
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let err = a.call("doc_clean_copy", &json!({ "doc": doc, "path": "sub" })).unwrap_err();
+    assert!(err.to_string().contains("folder"), "{err}");
+    assert_eq!(std::fs::read(&src).unwrap(), before, "error: the source is untouched");
+
+    // A file already sitting at the *predictable* temp name must survive: the writer stages
+    // exclusively, so it cannot overwrite a pre-existing artifact of the same shape.
+    let predictable = dir.join(format!(".clean.pdf.{}.tmp", std::process::id()));
+    std::fs::write(&predictable, b"SENTINEL-ALREADY-THERE").unwrap();
+
+    // Success: a separate output, the source byte-identical, the output a readable PDF carrying the
+    // counts.
+    let out = ok(&mut a, "doc_clean_copy", json!({ "doc": doc, "path": "clean.pdf" }));
+    assert_eq!(std::fs::read(&src).unwrap(), before, "success: the source is untouched");
+    assert_eq!(std::fs::read(&predictable).unwrap(), b"SENTINEL-ALREADY-THERE", "an existing .tmp is not touched");
+    let written = std::fs::read(dir.join("clean.pdf")).unwrap();
+    assert_eq!(&written[..5], b"%PDF-", "the output is a PDF");
+    assert!(out["annotations_removed"].is_number());
+    assert!(out["embedded_files_removed"].is_number());
+
+    // Dirty: refused with a message naming the reason, and no second output written.
+    ok(&mut a, "page_insert_blank", json!({ "doc": doc, "at": 1 }));
+    let err = a.call("doc_clean_copy", &json!({ "doc": doc, "path": "clean2.pdf" })).unwrap_err();
+    assert!(err.to_string().contains("unsaved"), "{err}");
+    assert!(!dir.join("clean2.pdf").exists(), "refused dirty: nothing written");
+    assert_eq!(std::fs::read(&src).unwrap(), before, "dirty refusal: the source is untouched");
+}

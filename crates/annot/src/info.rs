@@ -99,7 +99,7 @@ pub(crate) fn popup_info(doc: &Document, own: Option<ObjRef>, annot: &Dict) -> O
     Some(PopupInfo { rect: [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)], open })
 }
 
-pub(crate) fn text_value(doc: &Document, d: &Dict, key: &[u8]) -> Option<String> {
+pub fn text_value(doc: &Document, d: &Dict, key: &[u8]) -> Option<String> {
     let o = doc.resolve(d.get(key)?);
     let s = match &*o {
         Object::String(s) => s.to_text(),

@@ -306,7 +306,76 @@ impl Automation {
         Ok(out)
     }
 
-    pub(crate) fn doc_optimize(&mut self, a: &Args) -> Result<Value> {
+    /// Write a clean copy of the open document to `path`: markup and the recovered workpaper
+    /// markers stripped, content, links, form fields and `/Keywords` kept.
+    ///
+    /// Two refusals, both actionable, because both silently lose something otherwise:
+    ///  * the destination must not be the source file itself (however it is spelled), or the
+    ///    original would be overwritten by its own clean copy;
+    ///  * the open document must not be dirty, because the clean copy is made from the *file*, and
+    ///    unsaved edits would be dropped without a word.
+    ///
+    /// The output is written to a temporary file beside the destination and renamed, so a failure
+    /// half-way cannot leave a truncated document behind. Neither the open document nor its file
+    /// changes. Returns what was removed and kept, by kind.
+    pub(crate) fn doc_clean_copy(&mut self, a: &Args) -> Result<Value> {
+        let doc = self.doc(a)?;
+        let Some(source) = doc.path.clone() else {
+            return Err(ToolError::InvalidArgs("this document has no file on disk; save it first".into()));
+        };
+        let dirty = doc.dirty;
+        let source_path = std::path::Path::new(&source);
+        let path = self.resolve(a.str("path")?, true)?;
+        if Self::same_file(source_path, &path) {
+            return Err(ToolError::InvalidArgs(format!(
+                "{} is the source file: give another path, or the original is overwritten",
+                path.display()
+            )));
+        }
+        if dirty {
+            return Err(ToolError::InvalidArgs(
+                "the open document has unsaved edits and a clean copy is made from the file; save it first".into(),
+            ));
+        }
+        let bytes = crate::read_input(source_path)?;
+        let name = source_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "document.pdf".into());
+        let (out, report) = pdfcraft_engine::clean::clean_copy(&name, &std::sync::Arc::new(bytes))
+            .map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
+        // The crate's own atomic writer (exclusive staging, synced, renamed into place) rather than
+        // an invented `.{stem}.{pid}.tmp`, whose name could collide with a file already there.
+        crate::paths::write_atomic(&path, &out)?;
+        Ok(json!({
+            "path": path.to_string_lossy(),
+            "bytes": out.len(),
+            "annotations_removed": report.annotations_removed,
+            "stamps_removed": report.stamps_removed,
+            "links_kept": report.links_kept,
+            "widgets_kept": report.widgets_kept,
+            "other_annotations_kept": report.other_annotations_kept,
+            "outline_nodes": report.outline_nodes,
+            "outline_roots": report.outline_roots,
+            "markers_cleared": report.markers_cleared,
+            "colours_cleared": report.colours_cleared,
+            "flags_cleared": report.flags_cleared,
+            "embedded_files_removed": report.embedded_files_removed,
+            "embedded_file_references_removed": report.embedded_file_references_removed,
+            "attachments_removed": report.attachments_removed,
+        }))
+    }
+
+    /// Whether two paths name the same file, however they are spelled: relative, a different case (on
+/// Windows), or through a link. Both are canonicalised, so a link alias is caught; a *hard* link is
+/// the same file under a different name and is not, which is noted where the tool is described.
+pub(crate) fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (a, b) = (real(a), real(b));
+    if a == b {
+        return true;
+    }
+    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+}
+
+pub(crate) fn doc_optimize(&mut self, a: &Args) -> Result<Value> {
         use pdfcraft_engine::optimize::{Compatibility, Compression, ImageSettings, MonoCompression, Preset};
         const MONO_KEYS: [&str; 4] = ["downsample", "ppi", "above_ppi", "compression"];
         let id = self.doc(a)?.id;

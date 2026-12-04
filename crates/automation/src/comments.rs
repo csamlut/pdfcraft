@@ -522,6 +522,12 @@ impl Automation {
         let mut out = self.apply(a, Edit::AddAnnotation(NewAnnotation { page, shape, style, contents, author }))?;
         let added = self.doc(a)?.info.annotations.iter().find(|c| c.page == page && c.subtype != "Popup" && !before.contains(&c.name));
         out["comment"] = json!({ "id": added.and_then(|c| c.name.clone()), "page": page + 1, "index": added.map(|c| c.index + 1) });
+        // `subj` is applied after creation, so the shape keeps deciding the ordinary subject line
+        // and a caller can still choose one: a workpaper status stamp writes `Status:<text>`.
+        let added_index = added.map(|c| c.index);
+        if let (Some(index), Some(subject)) = (added_index, a.opt_str("subj")?) {
+            self.apply(a, Edit::SetAnnotationInfo { page, index, author: None, subject: Some(subject.to_string()), icon: None })?;
+        }
         if let Some(n) = marked {
             out["comment"]["lines"] = json!(n);
         }

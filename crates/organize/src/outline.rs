@@ -675,6 +675,80 @@ pub fn set_bookmark_style(doc: &mut Document, path: &[usize], bold: Option<bool>
     put(doc, r, b"F", (flags != 0).then_some(Object::Int(flags)))
 }
 
+/// The recovered key of a status marker on an outline item (from the sibling session's sample).
+/// It is a boolean, and in that sample it never appears without `/C` beside it.
+pub const PDFLYER_STATUS: &[u8] = b"PDFlyerStatus";
+
+/// Mark or unmark a bookmark with the recovered status marker key ([`PDFLYER_STATUS`]).
+///
+/// The name comes from the sibling session's sample, so this claims compatibility with that sample,
+/// not with the vendor product. `/C` and `/F` are separate ([`set_bookmark_color`],
+/// [`set_bookmark_style`]); the marker tool sets them together because the sample never shows a
+/// marker without its colour.
+pub fn set_bookmark_marker(doc: &mut Document, path: &[usize], marked: bool) -> Result<()> {
+    let (r, _) = resolve_path(doc, path)?;
+    put(doc, r, PDFLYER_STATUS, marked.then_some(Object::Bool(true)))
+}
+
+/// What a clean copy cleared from the outline.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClearedOutline {
+    /// Every node visited, top-level and descendant alike.
+    pub nodes: usize,
+    /// How many of those were top-level entries.
+    pub roots: usize,
+    pub markers: usize,
+    pub colours: usize,
+    pub flags: usize,
+}
+
+/// Clear the recovered workpaper outline marks for a clean copy: [`PDFLYER_STATUS`], `/C` and `/F`.
+/// Titles and destinations stay. `/Keywords` is document metadata rather than an outline mark, so it
+/// is not touched here.
+///
+/// Nodes and roots are counted separately on purpose: a sample with six top-level entries can still
+/// hold dozens of marked nodes, and conflating the two is how "6 bookmarks, 34 markers" reads as a
+/// contradiction.
+pub fn clear_outline_marks(doc: &mut Document) -> Result<ClearedOutline> {
+    /// Bookmark trees are shallow, but input is hostile: stop somewhere.
+    const MAX_DEPTH: usize = 64;
+    fn take(doc: &mut Document, item: ObjRef, key: &[u8]) -> Result<bool> {
+        if !doc.get(item).as_dict().is_some_and(|d| d.contains(key)) {
+            return Ok(false);
+        }
+        doc.update_dict(item, |d| {
+            d.remove(key);
+        })?;
+        Ok(true)
+    }
+
+    let mut out = ClearedOutline::default();
+    let Some(root) = outline_root(doc) else { return Ok(out) };
+    let mut seen = HashSet::new();
+    let mut level = children_of(doc, root, &mut seen);
+    out.roots = level.len();
+    let mut depth = 0;
+    while !level.is_empty() && depth < MAX_DEPTH {
+        let mut next = Vec::new();
+        for item in level {
+            out.nodes += 1;
+            if take(doc, item, PDFLYER_STATUS)? {
+                out.markers += 1;
+            }
+            if take(doc, item, b"C")? {
+                out.colours += 1;
+            }
+            if take(doc, item, b"F")? {
+                out.flags += 1;
+            }
+            next.extend(children_of(doc, item, &mut seen));
+        }
+        level = next;
+        depth += 1;
+    }
+    Ok(out)
+}
+
 /// Point a bookmark at `page` (0-based), replacing its destination or GoTo action.
 pub fn set_bookmark_page(doc: &mut Document, path: &[usize], page: usize) -> Result<()> {
     let dest = destination(doc, page)?;

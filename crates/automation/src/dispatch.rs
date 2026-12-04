@@ -233,6 +233,33 @@ impl Automation {
                 let (path, page) = (a.path("path")?, self.page(&a)?);
                 self.apply(&a, Edit::SetBookmarkPage { path, page })?
             }
+            "bookmark_mark" => {
+                let path = a.path("path")?;
+                let marked = a.opt_bool("marked")?.unwrap_or(true);
+                // The sample never shows the marker without a colour beside it, so marking sets one
+                // (its default is the title colour) and unmarking removes both.
+                let color = if marked {
+                    match a.get("color") {
+                        None => None,
+                        Some(v) => {
+                            let rgb: Option<Vec<f64>> = v.as_array().and_then(|c| c.iter().map(Value::as_f64).collect());
+                            match rgb.as_deref() {
+                                Some(&[r, g, b]) if [r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) => Some([r, g, b]),
+                                _ => return Err(ToolError::InvalidArgs("color must be [r, g, b], each from 0 to 1".into())),
+                            }
+                        }
+                    }
+                } else {
+                    None
+                };
+                let edits = vec![
+                    Edit::SetBookmarkMarker { path: path.clone(), marked },
+                    Edit::SetBookmarkColor { path, color },
+                ];
+                // One step to undo: the marker and its colour go together.
+                self.apply(&a, Edit::Batch { label: "Status mark".into(), edits })?
+            }
+            "doc_clean_copy" => self.doc_clean_copy(&a)?,
             "bookmark_set_style" => {
                 let path = a.path("path")?;
                 // Left out keeps the colour; [0, 0, 0] is the default black.
