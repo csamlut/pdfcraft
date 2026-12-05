@@ -10658,6 +10658,27 @@ fn splitting_a_bookmark_preserves_unrelated_colours_and_refuses_bad_boundaries()
     assert_eq!(ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"], before);
 }
 
+/// The dispatch **route**, not just the function: a swallowed match arm is invisible to a test that
+/// calls the method directly. This is the regression the target-sheet arm caused by replacing the
+/// `page_extract` arm, found by the coordinator's independent checker.
+#[test]
+fn the_page_extract_and_delete_routes_stay_reachable_and_undo() {
+    let dir = workdir("route-regression");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 100, "height": 100 }))["doc"]
+        .as_u64()
+        .unwrap();
+
+    let extracted = ok(&mut a, "page_extract", json!({ "doc": doc, "pages": [2] }));
+    assert!(extracted.is_object(), "page_extract is reachable and answers: {extracted}");
+
+    let before = page_count(&mut a, doc);
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [2], "bookmark_rules": "keep" }));
+    assert_eq!(page_count(&mut a, doc), before - 1, "page_delete removed the page, not a no-op");
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(page_count(&mut a, doc), before, "one undo brings it back");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
