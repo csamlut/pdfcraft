@@ -434,6 +434,7 @@ impl SamlutPdfApp {
             }
             "page.insert" => self.insert_from_file_dialog(),
             "page.insert_merge" => self.insert_merging_dialog(),
+            "page.insert_target_sheet" => self.insert_target_sheet_dialog(),
             "page.replace" => self.replace_pages_dialog(),
             "page.copy" => self.copy_pages(false),
             "page.cut" => self.copy_pages(true),

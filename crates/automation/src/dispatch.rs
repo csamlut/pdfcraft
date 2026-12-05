@@ -188,9 +188,9 @@ impl Automation {
                     .map_err(|e| ToolError::InvalidArgs(format!("{}: {e}", path.display())))?;
                 let template_pages = pdfcraft_organize::page_count(&template).map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
                 if template_pages != 1 {
+                    let shown = path.display();
                     return Err(ToolError::InvalidArgs(format!(
-                        "{} has {template_pages} pages: a target sheet is one page (page_insert_file takes a template of several)",
-                        path.display()
+                        "{shown} has {template_pages} pages: a target sheet is one page (page_insert_file takes a template of several)"
                     )));
                 }
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -206,6 +206,7 @@ impl Automation {
                 )?;
                 json!({ "path": path.to_string_lossy(), "above": at + 1, "pages": 1 })
             }
+            "page_extract" => self.page_extract(&a)?,
             "doc_combine" => self.doc_combine(&a)?,
             "doc_create_multiple" => self.doc_create_multiple(&a)?,
             "doc_split" => self.doc_split(&a)?,
@@ -286,9 +287,9 @@ impl Automation {
                     pages.dedup();
                     let total = self.doc(&a)?.info.pages.len();
                     if pages.len() == total && !pages.is_empty() {
+                        let shown = format!("{path:?}");
                         return Err(ToolError::InvalidArgs(format!(
-                            "{} covers {} of {total} pages: deleting them all would leave no page",
-                            format!("{path:?}"),
+                            "{shown} covers {} of {total} pages: deleting them all would leave no page",
                             pages.len()
                         )));
                     }

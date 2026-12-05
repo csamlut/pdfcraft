@@ -773,13 +773,13 @@ impl Automation {
             None => (0..doc.info.pages.len()).collect(),
         };
         let path = self.resolve(a.str("path")?, true)?;
-        if let Some(source) = source.as_deref().map(std::path::Path::new) {
-            if Self::same_file(source, &path) {
-                return Err(ToolError::InvalidArgs(format!(
-                    "{} is the open document's own file: give another path, or the PDF itself is replaced",
-                    path.display()
-                )));
-            }
+        if let Some(source) = source.as_deref().map(std::path::Path::new)
+            && Self::same_file(source, &path)
+        {
+            return Err(ToolError::InvalidArgs(format!(
+                "{} is the open document's own file: give another path, or the PDF itself is replaced",
+                path.display()
+            )));
         }
         let dpi = a.opt_num("dpi")?.unwrap_or(150.0);
         let directory =

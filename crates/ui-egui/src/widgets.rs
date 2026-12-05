@@ -632,26 +632,6 @@ pub fn progress_notice(app: &SamlutPdfApp, ctx: &egui::Context) -> bool {
     cancel
 }
 
-/// The ArtCraft wordmark (Storyteller's brand, docs/brand/; not open source), sized to `height`.
-pub fn artcraft_logo(ui: &mut egui::Ui, height: f32) -> Response {
-    let dark = ui.visuals().dark_mode;
-    let (uri, bytes): (&str, &'static [u8]) = if dark {
-        ("bytes://artcraft-logo-white.svg", include_bytes!("../../../docs/brand/artcraft-logo-white.svg"))
-    } else {
-        ("bytes://artcraft-logo.svg", include_bytes!("../../../docs/brand/artcraft-logo.svg"))
-    };
-    ui.add(egui::Image::from_bytes(uri, bytes).max_height(height).alt_text("ArtCraft"))
-}
-
-/// The ArtCraft mark (brand blue, works on light and dark), `size` points square.
-pub fn artcraft_mark(ui: &mut egui::Ui, size: f32) -> Response {
-    ui.add(
-        egui::Image::from_bytes("bytes://artcraft-mark.svg", include_bytes!("../../../docs/brand/artcraft-mark.svg"))
-            .fit_to_exact_size(vec2(size, size))
-            .alt_text("ArtCraft"),
-    )
-}
-
 /// The firm's own mark — the 550 Biltmore lion — `size` points square.
 ///
 /// `docs/brand/`'s ArtCraft name, wordmark and logos are that team's trademarks, and this
@@ -683,7 +663,7 @@ pub fn samlut_mark(ui: &mut egui::Ui, size: f32) -> Response {
 fn samlut_mark_texture(ctx: &egui::Context) -> egui::TextureHandle {
     /// The artwork is a committed asset, so a decode failure is a build problem, not input.
     const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png");
-    let key = egui::Id::new("samlut-mark-texture");
+    let key = egui::Id::unique("samlut-mark-texture");
 
     if let Some(cached) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
         return cached;
@@ -714,9 +694,9 @@ fn decode_mark(png: &[u8]) -> Option<egui::ColorImage> {
 fn widen_to_rgba(bytes: &[u8], kind: png::ColorType) -> Vec<u8> {
     match kind {
         png::ColorType::Rgba => bytes.to_vec(),
-        png::ColorType::Rgb => bytes.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Rgb => bytes.as_chunks::<3>().0.iter().flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
         png::ColorType::Grayscale => bytes.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
-        png::ColorType::GrayscaleAlpha => bytes.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::GrayscaleAlpha => bytes.as_chunks::<2>().0.iter().flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
         // `normalize_to_color8` turns an indexed image into RGB(A) before it reaches here.
         png::ColorType::Indexed => bytes.to_vec(),
     }

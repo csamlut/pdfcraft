@@ -182,7 +182,6 @@ fn remove_attachments(doc: &mut Document) -> Result<(usize, usize), CleanError> 
         out
     }
 
-    let mut removed = 0usize;
     let mut files: Vec<ObjRef> = Vec::new();
     let Some(catalog) = doc.root() else { return Ok((0, 0)) };
 
@@ -190,32 +189,32 @@ fn remove_attachments(doc: &mut Document) -> Result<(usize, usize), CleanError> 
     let names_value = doc.get(catalog).as_dict().and_then(|d| d.get(b"Names")).cloned();
     if let Some(names_value) = names_value {
         let resolved = doc.resolve(&names_value);
-        if let Some(d) = resolved.as_dict() {
-            if let Some(tree) = d.get(b"EmbeddedFiles").cloned() {
-                let mut seen = Vec::new();
-                removed = count(doc, &tree, &mut seen, 0);
-                // Distinct files: the same file object may be listed more than once.
-                let mut pairs = Vec::new();
-                collect_files(doc, &tree, &mut pairs, &mut Vec::new(), 0);
-                for pair in pairs {
-                    if !files.contains(&pair) {
-                        files.push(pair);
-                    }
+        if let Some(d) = resolved.as_dict()
+            && let Some(tree) = d.get(b"EmbeddedFiles").cloned()
+        {
+            let mut seen = Vec::new();
+            let _counted = count(doc, &tree, &mut seen, 0);
+            // Distinct files: the same file object may be listed more than once.
+            let mut pairs = Vec::new();
+            collect_files(doc, &tree, &mut pairs, &mut Vec::new(), 0);
+            for pair in pairs {
+                if !files.contains(&pair) {
+                    files.push(pair);
                 }
-                match names_value.as_ref() {
-                    Some(r) => {
-                        doc.update_dict(r, |d| {
-                            d.remove(b"EmbeddedFiles");
-                        })?;
-                    }
-                    None => {
-                        // An inline /Names dictionary has to be written back into the catalog.
-                        let mut d = d.clone();
+            }
+            match names_value.as_ref() {
+                Some(r) => {
+                    doc.update_dict(r, |d| {
                         d.remove(b"EmbeddedFiles");
-                        doc.update_dict(catalog, |c| {
-                            c.set(b"Names".to_vec(), pdfcraft_cos::Object::Dict(d));
-                        })?;
-                    }
+                    })?;
+                }
+                None => {
+                    // An inline /Names dictionary has to be written back into the catalog.
+                    let mut d = d.clone();
+                    d.remove(b"EmbeddedFiles");
+                    doc.update_dict(catalog, |c| {
+                        c.set(b"Names".to_vec(), pdfcraft_cos::Object::Dict(d));
+                    })?;
                 }
             }
         }
@@ -224,10 +223,10 @@ fn remove_attachments(doc: &mut Document) -> Result<(usize, usize), CleanError> 
     // /AF: on the catalog and on every page. Left alone, it keeps the file objects reachable and a
     // viewer can still list the "removed" attachment.
     let mut af = 0usize;
-    if let Some(d) = doc.get(catalog).as_dict() {
-        if d.contains(b"AF") {
-            af += 1;
-        }
+    if let Some(d) = doc.get(catalog).as_dict()
+        && d.contains(b"AF")
+    {
+        af += 1;
     }
     doc.update_dict(catalog, |d| {
         d.remove(b"AF");
@@ -243,12 +242,6 @@ fn remove_attachments(doc: &mut Document) -> Result<(usize, usize), CleanError> 
         }
     }
     Ok((files.len(), af))
-}
-
-/// A reference entry of the document catalog.
-fn catalog_entry(doc: &Document, key: &[u8]) -> Option<ObjRef> {
-    let root = doc.root()?;
-    doc.get(root).as_dict()?.reference(key)
 }
 
 /// Open `bytes` (named `name`) and return a clean copy of it as bytes, leaving the input untouched.
@@ -272,7 +265,7 @@ mod tests {
     /// a marked bookmark (marker + `/C` + `/F`), a link, and a rotated page. Invented names
     /// throughout; no client form is involved.
     fn fixture() -> Arc<Vec<u8>> {
-        let mut o: Vec<(u32, &str)> = Vec::new();
+        let mut o: Vec<(u32, &str)> = Vec::with_capacity(48);
         o.push((1, "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /Names 20 0 R /AcroForm 30 0 R /AF [23 0 R] >>"));
         o.push((2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"));
         o.push((3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 5 0 R /Annots [7 0 R 6 0 R 8 0 R] >>"));
@@ -316,8 +309,8 @@ mod tests {
                 j += 1;
             }
             body.extend_from_slice(format!("{} {}\n", nums[i], nums[j] - nums[i] + 1).as_bytes());
-            for k in i..=j {
-                body.extend_from_slice(format!("{:010} 00000 n \n", offsets[k].1).as_bytes());
+            for (_, offset) in &offsets[i..=j] {
+                body.extend_from_slice(format!("{:010} 00000 n \n", offset).as_bytes());
             }
             i = j + 1;
         }

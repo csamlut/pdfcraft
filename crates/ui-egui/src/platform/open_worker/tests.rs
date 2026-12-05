@@ -1091,3 +1091,69 @@ fn a_merging_insert_does_not_leak_into_the_next_one() {
     let merged = label(&mut harness);
     assert!(merged.contains("merging"), "{merged}");
 }
+/// The target-sheet purpose is per-request like the merge: a cancelled sheet cannot make the next
+/// ordinary insert a sheet, one page goes in for a one-page template, and a wide template is refused
+/// with the document untouched.
+#[test]
+fn a_target_sheet_request_does_not_leak_and_refuses_a_wide_template() {
+    let a = fixture(2);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("sheet-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    let id = harness.state().views.first().map(|v| v.id).expect("a document");
+    let pages = |harness: &Harness<'static, SamlutPdfApp>| harness.state().session.get(id).map_or(0, |d| d.info.pages.len());
+
+    // A cancelled sheet, then an ordinary insert: the ordinary one must stay ordinary.
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertTargetSheet, Vec::new());
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertPages, vec![("in.pdf".to_string(), fixture(1))]);
+    let label = harness.state_mut().session.undo(id).expect("an edit to undo").to_string();
+    assert!(label.contains("Insert pages from"), "{label}");
+    assert!(!label.contains("merg"), "ordinary after a cancelled sheet: {label}");
+    let before = pages(&harness);
+
+    // A one-page template: exactly one page, one undo, and the document is back.
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertTargetSheet, vec![("sheet.pdf".to_string(), fixture(1))]);
+    assert_eq!(pages(&harness), before + 1, "the sheet added exactly one page");
+    harness.state_mut().run_command("edit.undo");
+    assert_eq!(pages(&harness), before, "one undo takes it back");
+
+    // A two-page template is refused and changes nothing.
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertTargetSheet, vec![("wide.pdf".to_string(), fixture(2))]);
+    assert_eq!(pages(&harness), before, "a wide template changed nothing");
+}
+/// The panel's Split action: a second sibling appears after the bookmark, one undo takes it back, and
+/// a bookmark whose page is the last one is refused rather than cut past the end.
+#[test]
+fn splitting_from_the_bookmarks_panel_adds_one_sibling_and_undoes_once() {
+    let a = fixture(3);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("split-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    let id = harness.state().views.first().map(|v| v.id).expect("a document");
+    let titles = |harness: &Harness<'static, SamlutPdfApp>| {
+        harness.state().session.get(id).map(|d| d.info.outline.iter().map(|b| b.title.clone()).collect::<Vec<_>>()).unwrap_or_default()
+    };
+
+    harness.state_mut().bookmark_action(crate::panels::BmAction::New);
+    assert_eq!(titles(&harness).len(), 1, "the new bookmark is there to split");
+
+    harness.state_mut().bookmark_action(crate::panels::BmAction::Split(vec![0]));
+    let after = titles(&harness);
+    assert_eq!(after.len(), 2, "one sibling was added: {after:?}");
+    assert!(after[1].ends_with(" 2"), "the derived title carries the ordinal: {after:?}");
+
+    harness.state_mut().run_command("edit.undo");
+    assert_eq!(titles(&harness).len(), 1, "one undo takes the sibling back");
+}

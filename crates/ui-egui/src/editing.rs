@@ -545,8 +545,10 @@ impl SamlutPdfApp {
             self.deferred_commands.clear();
         }
         match self.views.get_mut(i).and_then(|v| v.pending_action.take()) {
-            Some(crate::canvas::ViewAction::InsertFromFile) => self.insert_from_file_at(None, false),
-            Some(crate::canvas::ViewAction::InsertFromFileAt(at)) => self.insert_from_file_at(Some(at), false),
+            Some(crate::canvas::ViewAction::InsertFromFile) => self.insert_from_file_at(None, crate::workflows::files::FilePurpose::InsertPages),
+            Some(crate::canvas::ViewAction::InsertFromFileAt(at)) => {
+                self.insert_from_file_at(Some(at), crate::workflows::files::FilePurpose::InsertPages)
+            }
             Some(crate::canvas::ViewAction::ReplacePages) => self.replace_pages_dialog(),
             Some(crate::canvas::ViewAction::Save) => {
                 self.save_active(SaveTarget::InPlace);
@@ -1287,6 +1289,30 @@ impl SamlutPdfApp {
             A::SetToCurrentPage(path) => Edit::SetBookmarkPage { path, page: current },
             A::SetStyle(path, bold, italic) => Edit::SetBookmarkStyle { path, bold, italic },
             A::SetColor(path, color) => Edit::SetBookmarkColor { path, color: Some(color) },
+            A::Split(path) => {
+                // The recovered dialog takes boundaries; a panel action makes the first cut it can
+                // know: one page after the bookmark`s own, which is a boundary whenever the bookmark
+                // covers more than one page. The tool takes wider boundaries.
+                let found = self.session.get(id).and_then(|d| bookmark_at(&d.info.outline, &path)).map(|b| (b.title.clone(), b.page, b.color));
+                let Some((title, Some(page), color)) = found else {
+                    self.notify_tr("This bookmark has no page to split from");
+                    return;
+                };
+                let total = self.session.get(id).map_or(0, |d| d.info.pages.len());
+                if page + 1 >= total {
+                    self.notify_tr("This bookmark has no second page to cut after");
+                    return;
+                }
+                let mut parent = parent_of(&path);
+                let index = path[path.len() - 1] + 1;
+                let mut edits =
+                    vec![Edit::AddBookmark { parent: parent.clone(), index, title: format!("{title} 2"), page: page + 1, left: None, top: None }];
+                if let Some(color) = color {
+                    parent.push(index);
+                    edits.push(Edit::SetBookmarkColor { path: parent, color: Some(color.map(f64::from)) });
+                }
+                Edit::Batch { label: "Split bookmark".into(), edits }
+            }
             A::Delete(path) => Edit::DeleteBookmark { path },
             A::MoveUp(path) => {
                 let at = path[path.len() - 1].saturating_sub(1);

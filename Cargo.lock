@@ -4803,6 +4803,7 @@ dependencies = [
  "pdfcraft-fonts",
  "pdfcraft-model",
  "pdfcraft-ocr",
+ "pdfcraft-organize",
  "pdfcraft-platform",
  "pdfcraft-render",
  "pdfcraft-xfa",

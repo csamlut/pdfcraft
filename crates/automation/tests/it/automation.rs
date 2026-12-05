@@ -10349,7 +10349,7 @@ fn workpaper_page_delete_rule_takes_only_what_covers_nothing() {
 /// removes the dead one, so the repoint is ours to make.
 #[test]
 fn workpaper_page_delete_repoints_a_surviving_bookmark_to_its_first_surviving_page() {
-    fn page_of<'a>(nodes: &'a [Value], title: &str) -> Option<Value> {
+    fn page_of(nodes: &[Value], title: &str) -> Option<Value> {
         for n in nodes {
             if n["title"] == json!(title) {
                 return Some(n["page"].clone());
@@ -10397,7 +10397,7 @@ fn workpaper_page_delete_repoints_a_surviving_bookmark_to_its_first_surviving_pa
 /// shift counted from the raw argument list would move the repointed parent one page too far.
 #[test]
 fn workpaper_page_delete_tolerates_repeated_page_arguments() {
-    fn page_of<'a>(nodes: &'a [Value], title: &str) -> Option<Value> {
+    fn page_of(nodes: &[Value], title: &str) -> Option<Value> {
         for n in nodes {
             if n["title"] == json!(title) {
                 return Some(n["page"].clone());
@@ -10433,12 +10433,6 @@ fn workpaper_page_delete_tolerates_repeated_page_arguments() {
 /// the `OutlineNode` model does not carry — the recovered marker — survives on both sides.
 #[test]
 fn merging_an_inserted_pdf_combines_parent_level_bookmarks_only() {
-    fn titles_of(nodes: &[Value], out: &mut Vec<String>) {
-        for n in nodes {
-            out.push(n["title"].as_str().unwrap_or_default().to_string());
-            titles_of(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), out);
-        }
-    }
     fn children_of<'a>(nodes: &'a [Value], parent: &str) -> Vec<&'a Value> {
         for n in nodes {
             if n["title"] == json!(parent) {
@@ -15358,8 +15352,8 @@ fn acroform_fixture(fields: &[(&str, &str)], body: &str) -> Vec<u8> {
             j += 1;
         }
         body_bytes.extend_from_slice(format!("{} {}\n", nums[i], nums[j] - nums[i] + 1).as_bytes());
-        for k in i..=j {
-            body_bytes.extend_from_slice(format!("{:010} 00000 n \n", offsets[k].1).as_bytes());
+        for (_, offset) in &offsets[i..=j] {
+            body_bytes.extend_from_slice(format!("{:010} 00000 n \n", offset).as_bytes());
         }
         i = j + 1;
     }

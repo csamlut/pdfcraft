@@ -147,10 +147,10 @@ fn action_value(
     if depth > 16 {
         return Err(OrganizeError::Invalid("an action /Next chain is deeper than 16".into()));
     }
-    if let Object::Ref(r) = action {
-        if !chain.insert(*r) {
-            return Err(OrganizeError::Invalid("an action /Next chain loops".into()));
-        }
+    if let Object::Ref(r) = action
+        && !chain.insert(*r)
+    {
+        return Err(OrganizeError::Invalid("an action /Next chain loops".into()));
     }
     let result = build_action(m, dst, action, chain, depth);
     if let Object::Ref(r) = action {
@@ -290,10 +290,10 @@ fn outline_level(
     if depth > 32 {
         // Overflow only when the child is *new*: an empty child at the boundary is not, and a child we
         // are already inside of is a cycle, which the long-standing recovery treats as a normal end.
-        if let Some(child) = first {
-            if !chain.contains(&child) {
-                *truncated = true;
-            }
+        if let Some(child) = first
+            && !chain.contains(&child)
+        {
+            *truncated = true;
         }
         return Ok(Vec::new());
     }

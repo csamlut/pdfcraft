@@ -12,6 +12,9 @@ pub enum BmAction {
     SetStyle(Vec<usize>, Option<bool>, Option<bool>),
     /// Colour the title; black is the default.
     SetColor(Vec<usize>, [f64; 3]),
+    /// Split the bookmark after its first covered page: the dialog takes boundaries, a panel
+    /// action cuts once, at the only place it can know without the next sibling.
+    Split(Vec<usize>),
     Delete(Vec<usize>),
     MoveUp(Vec<usize>),
     MoveDown(Vec<usize>),
@@ -244,6 +247,7 @@ pub(super) fn outline_item(
                 pick(ui, tl!("Rename"), true, BmAction::StartRename(path.to_vec()));
                 let set_page = crate::i18n::fmt(tl!("Set to current page ({n})"), &[("n", &(current + 1).to_string())]);
                 pick(ui, &set_page, true, BmAction::SetToCurrentPage(path.to_vec()));
+                pick(ui, tl!("Split bookmark"), true, BmAction::Split(path.to_vec()));
                 // The title's style and colour (ISO 32000-2 §12.3.3, Tables 151 and 152).
                 let mut styled = None;
                 ui.menu_button(tl!("Style"), |ui| {

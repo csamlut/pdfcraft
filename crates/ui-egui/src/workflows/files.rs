@@ -20,6 +20,8 @@ pub enum FilePurpose {
     InsertPages,
     /// Insert pages, merging the incoming file`s parent-level bookmarks (`page.insert_merge`).
     InsertPagesMerging,
+    /// Insert a one-page target sheet above the selection (`page.insert_target_sheet`).
+    InsertTargetSheet,
     ReplacePages,
     /// Scan & OCR ▸ Recognize text in multiple files.
     Ocr,
@@ -130,7 +132,7 @@ pub struct ReplaceDraft {
 impl FilePurpose {
     /// Insert and Replace edit the active document, at its selection.
     pub(crate) fn edits_active_document(self) -> bool {
-        matches!(self, Self::InsertPages | Self::InsertPagesMerging | Self::ReplacePages | Self::TextFont { .. })
+        matches!(self, Self::InsertPages | Self::InsertPagesMerging | Self::InsertTargetSheet | Self::ReplacePages | Self::TextFont { .. })
     }
 }
 
@@ -340,20 +342,33 @@ impl SamlutPdfApp {
         self.pick_files(FilePurpose::Ocr, true);
     }
 
+    /// Ask for a target-sheet template, inserting it **above** the selection's first page: the insert
+    /// position is that page, so the sheet becomes it.
+    pub fn insert_target_sheet_dialog(&mut self) {
+        let at = self.active.and_then(|i| self.views.get(i)).and_then(|v| v.target_pages().first().copied());
+        if let Some(i) = self.active
+            && let Some(view) = self.views.get_mut(i)
+            && let Some(at) = at
+        {
+            view.insert_at = Some(at);
+        }
+        self.pick_files(FilePurpose::InsertTargetSheet, true);
+    }
+
     /// Ask for files whose pages to insert, **merging** their parent-level bookmarks into this
     /// document's matching ones instead of carrying them under one node.
     pub fn insert_merging_dialog(&mut self) {
-        self.insert_from_file_at(None, true);
+        self.insert_from_file_at(None, FilePurpose::InsertPagesMerging);
     }
 
     /// Ask for files whose pages to insert after the selection (Organize ▸ Insert from file).
     pub fn insert_from_file_dialog(&mut self) {
-        self.insert_from_file_at(None, false);
+        self.insert_from_file_at(None, FilePurpose::InsertPages);
     }
 
     /// Ask for files to insert at grid gap `at` (0 = before the first page), or after the
     /// selection.
-    pub(crate) fn insert_from_file_at(&mut self, at: Option<usize>, merging: bool) {
+    pub(crate) fn insert_from_file_at(&mut self, at: Option<usize>, purpose: FilePurpose) {
         let Some(i) = self.active else {
             self.notify_tr("Open a document first");
             return;
@@ -361,7 +376,7 @@ impl SamlutPdfApp {
         if let Some(v) = self.views.get_mut(i) {
             v.insert_at = at;
         }
-        self.pick_files(if merging { FilePurpose::InsertPagesMerging } else { FilePurpose::InsertPages }, true);
+        self.pick_files(purpose, true);
     }
 
     pub(crate) fn pick_files(&mut self, purpose: FilePurpose, multiple: bool) {
@@ -595,6 +610,7 @@ impl SamlutPdfApp {
             FilePurpose::Combine => self.stage_combine(files),
             FilePurpose::InsertPages => self.insert_files(files),
             FilePurpose::InsertPagesMerging => self.insert_files_merging(files),
+            FilePurpose::InsertTargetSheet => self.insert_target_sheet_files(files),
             FilePurpose::ReplacePages => {
                 if let Some((name, bytes)) = files.into_iter().next() {
                     self.start_replace(name, bytes);
@@ -653,6 +669,27 @@ impl SamlutPdfApp {
     /// grid chose, or else after the selection (or the current page); then select them.
     pub fn insert_files(&mut self, files: Vec<(String, Vec<u8>)>) {
         self.insert_each(files.into_iter().map(Ok), false);
+    }
+
+    /// [`Self::insert_files`] for a target sheet: exactly one page, since both recovered templates are
+    /// a single 612x792 page. A template of several is refused and says which route takes it.
+    pub fn insert_target_sheet_files(&mut self, files: Vec<(String, Vec<u8>)>) {
+        for (name, bytes) in files {
+            let pages = pdfcraft_cos::Document::open_with_password(std::sync::Arc::new(bytes.clone()), None)
+                .map_err(|e| e.to_string())
+                .and_then(|d| pdfcraft_organize::page_count(&d).map_err(|e| e.to_string()));
+            match pages {
+                Ok(1) => self.insert_each(std::iter::once(Ok((name, bytes))), false),
+                Ok(n) => {
+                    let said = n.to_string();
+                    self.notify_fmt(
+                        "{name} has {n} pages: a target sheet is one page (use Insert pages from file for a template of several)",
+                        &[("name", &name), ("n", &said)],
+                    );
+                }
+                Err(e) => self.notify_fmt("Could not read {name}: {e}", &[("name", &name), ("e", &e)]),
+            }
+        }
     }
 
     /// [`Self::insert_files`] merging the incoming parent-level bookmarks instead.

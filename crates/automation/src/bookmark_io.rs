@@ -89,7 +89,7 @@ impl Automation {
     /// The pages it covers are the run from its destination to the page before its next sibling — the
     /// **INFERRED** range the sibling labels, not a vendor-confirmed rule.
     pub(crate) fn bookmark_split(&mut self, a: &Args) -> Result<Value> {
-        let id = self.doc(&a)?.id;
+        let id = self.doc(a)?.id;
         let path = a.path("path")?;
         let tree = self.outline_of(id, &[])?;
         let (node, parent, index) = Self::find_node(&tree.nodes, &path).ok_or_else(|| ToolError::InvalidArgs(format!("no bookmark at {path:?}")))?;
@@ -100,7 +100,7 @@ impl Automation {
         let Some(first) = node.page.map(|p| p + 1) else {
             return Err(ToolError::InvalidArgs("a bookmark without a page (an orphan) cannot be split".into()));
         };
-        let pages = self.doc(&a)?.info.pages.len();
+        let pages = self.doc(a)?.info.pages.len();
         // The run it covers: to the page before the next sibling, or to the end.
         let end = parent.get(index + 1).and_then(|s| s.page).map_or(pages + 1, |p| p + 1);
         let covered = end.saturating_sub(first);
@@ -157,7 +157,7 @@ impl Automation {
         // Insert in ascending order, styling each newly created node afterwards. Reversing the
         // flattened edit list applies the colour to an existing, unrelated sibling before insertion.
         let count = edits.iter().filter(|e| matches!(e, Edit::AddBookmark { .. })).count();
-        self.apply(&a, Edit::Batch { label: "Split bookmark".into(), edits })?;
+        self.apply(a, Edit::Batch { label: "Split bookmark".into(), edits })?;
         Ok(json!({ "path": path, "groups": count + 1, "first_pages": at.clone() }))
     }
 

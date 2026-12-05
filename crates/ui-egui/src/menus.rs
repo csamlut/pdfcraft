@@ -182,6 +182,7 @@ const PAGES: &[&str] = &[
     "page.insert_blank",
     "page.insert",
     "page.insert_merge",
+    "page.insert_target_sheet",
     "page.replace",
     "page.extract",
     "page.split",
