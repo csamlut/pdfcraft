@@ -107,11 +107,18 @@ impl Automation {
         if covered < 2 {
             return Err(ToolError::InvalidArgs("a bookmark covering a single page cannot be split".into()));
         }
-        let mut at: Vec<usize> = a.opt_ints("at")?.unwrap_or_default().into_iter().map(|p| p.max(0) as usize).collect();
-        at.sort_unstable();
-        at.dedup();
+        let at: Vec<usize> = a
+            .ints("at")?
+            .into_iter()
+            .map(|p| {
+                usize::try_from(p).ok().filter(|p| *p > 0).ok_or_else(|| ToolError::InvalidArgs("at must contain positive 1-based pages".into()))
+            })
+            .collect::<Result<_>>()?;
         if at.is_empty() {
             return Err(ToolError::InvalidArgs("at must name at least one page to start a group".into()));
+        }
+        if at.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err(ToolError::InvalidArgs("at must be strictly increasing without duplicate pages".into()));
         }
         for page in &at {
             if *page <= first || *page > first + covered - 1 {
@@ -124,7 +131,7 @@ impl Automation {
         // One group per boundary: the first segment is the original, the rest are new siblings after it.
         let base = node.title.clone();
         let mut edits = Vec::with_capacity(at.len());
-        for (k, page) in at.iter().enumerate().rev() {
+        for (k, page) in at.iter().enumerate() {
             // The original keeps the title as group 1; every new sibling is group 2, 3, …
             let title = format!("{base} {}", k + 2);
             let after = index + k + 1;
@@ -147,8 +154,8 @@ impl Automation {
                 });
             }
         }
-        // Descending inserts keep every earlier index valid, so the paths above are the final ones.
-        edits.reverse();
+        // Insert in ascending order, styling each newly created node afterwards. Reversing the
+        // flattened edit list applies the colour to an existing, unrelated sibling before insertion.
         let count = edits.iter().filter(|e| matches!(e, Edit::AddBookmark { .. })).count();
         self.apply(&a, Edit::Batch { label: "Split bookmark".into(), edits })?;
         Ok(json!({ "path": path, "groups": count + 1, "first_pages": at.clone() }))

@@ -10635,6 +10635,36 @@ fn splitting_a_bookmark_gives_each_group_a_sibling_without_moving_pages() {
 }
 
 #[test]
+fn splitting_a_bookmark_preserves_unrelated_colours_and_refuses_bad_boundaries() {
+    let dir = workdir("bookmark-split-colours");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 8 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+        { "title": "A", "page": 1, "color": [1.0, 0.0, 0.0] },
+        { "title": "B", "page": 6, "color": [0.0, 0.0, 1.0] }
+    ] }),
+    );
+    let before = ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"].clone();
+    for at in [json!([5, 3]), json!([3, 3])] {
+        assert!(a.call("bookmark_split", &json!({ "doc": doc, "path": [1], "at": at })).is_err());
+        assert_eq!(ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"], before);
+    }
+    ok(&mut a, "bookmark_split", json!({ "doc": doc, "path": [1], "at": [3, 5] }));
+    let after = ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"].clone();
+    assert_eq!(after[0], before[0], "original bookmark unchanged");
+    assert_eq!(after[3], before[1], "unrelated sibling unchanged, including colour");
+    assert_eq!(after[1]["page"], json!(3));
+    assert_eq!(after[2]["page"], json!(5));
+    assert_eq!(after[1]["color"], before[0]["color"]);
+    assert_eq!(after[2]["color"], before[0]["color"]);
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"], before);
+}
+
+#[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
     let dir = workdir("office-forms");
