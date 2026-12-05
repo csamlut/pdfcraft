@@ -225,7 +225,36 @@ impl Automation {
             }
             "bookmark_delete" => {
                 let path = a.path("path")?;
-                self.apply(&a, Edit::DeleteBookmark { path })?
+                if !a.opt_bool("with_pages")?.unwrap_or(false) {
+                    self.apply(&a, Edit::DeleteBookmark { path })?
+                } else {
+                    // PDFlyer's "…and its Pages": the pages the node and its subtree point at go with
+                    // it, listed as its confirm lists them, and the caller no longer composes
+                    // bookmark_delete with page_delete (or pays two undos for it).
+                    let id = self.doc(&a)?.id;
+                    let tree = self.outline_of(id, &[])?;
+                    let mut pages = Vec::new();
+                    if !crate::bookmark_io::subtree_pages(&tree.nodes, &path, &mut pages) {
+                        return Err(ToolError::InvalidArgs(format!("no bookmark at {path:?}")));
+                    }
+                    pages.sort_unstable();
+                    pages.dedup();
+                    let total = self.doc(&a)?.info.pages.len();
+                    if pages.len() == total && !pages.is_empty() {
+                        return Err(ToolError::InvalidArgs(format!(
+                            "{} covers {} of {total} pages: deleting them all would leave no page",
+                            format!("{path:?}"),
+                            pages.len()
+                        )));
+                    }
+                    let listed = crate::bookmark_io::page_listing(&pages);
+                    let mut edits = vec![Edit::DeleteBookmark { path: path.clone() }];
+                    if !pages.is_empty() {
+                        edits.push(Edit::DeletePages { pages: pages.clone() });
+                    }
+                    self.apply(&a, Edit::Batch { label: "Delete bookmark and pages".into(), edits })?;
+                    json!({ "path": path, "pages": pages.iter().map(|p| p + 1).collect::<Vec<usize>>(), "listed": listed })
+                }
             }
             "bookmark_move" => {
                 let from = a.path("path")?;

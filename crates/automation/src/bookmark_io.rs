@@ -15,6 +15,65 @@ const MAX_DEPTH: usize = 33;
 /// The keys a node may have: the ones [`node_json`] writes.
 const NODE_KEYS: [&str; 8] = ["title", "page", "view", "color", "bold", "italic", "open", "children"];
 
+/// The 0-based pages a subtree points at: the node at `path`, its own destination included, and
+/// everything under it. `path` is engine paths (0-based); `false` when there is no node there.
+///
+/// This is the **destination points** of those nodes, deliberately, not a page range: `plan02` calls
+/// the range from a destination to the next bookmark INFERRED, so a multi-page bookmark and its
+/// subtree are all the pages actually pointed at. Point-only is what this claims.
+pub(crate) fn subtree_pages(nodes: &[OutlineNode], path: &[usize], out: &mut Vec<usize>) -> bool {
+    fn collect(node: &OutlineNode, out: &mut Vec<usize>) {
+        if let Some(page) = node.page {
+            out.push(page);
+        }
+        for child in &node.children {
+            collect(child, out);
+        }
+    }
+    match path.split_first() {
+        None => {
+            for node in nodes {
+                collect(node, out);
+            }
+            true
+        }
+        Some((index, rest)) => {
+            let Some(node) = nodes.get(*index) else { return false };
+            if rest.is_empty() {
+                // The node itself too: a leaf has no children to collect through.
+                collect(node, out);
+                true
+            } else {
+                subtree_pages(&node.children, rest, out)
+            }
+        }
+    }
+}
+
+/// The pages as PDFlyer's confirm lists them: `- Page 2`, `- Page(s) 2 - 4` for a run, `(No Pages)`.
+pub(crate) fn page_listing(pages: &[usize]) -> String {
+    if pages.is_empty() {
+        return "(No Pages)".to_string();
+    }
+    let mut out = Vec::new();
+    let (mut start, mut last) = (pages[0], pages[0]);
+    for &p in &pages[1..] {
+        if p == last + 1 {
+            last = p;
+            continue;
+        }
+        out.push(run(start, last));
+        (start, last) = (p, p);
+    }
+    out.push(run(start, last));
+    out.join(", ")
+}
+
+/// One entry of [`page_listing`], 1-based as the listing is.
+fn run(start: usize, last: usize) -> String {
+    if start == last { format!("- Page {}", start + 1) } else { format!("- Page(s) {} - {}", start + 1, last + 1) }
+}
+
 impl Automation {
     pub(crate) fn bookmark_export(&self, a: &Args) -> Result<Value> {
         let id = self.doc(a)?.id;
@@ -60,7 +119,7 @@ impl Automation {
         Ok(out)
     }
 
-    fn outline_of(&self, id: DocId, path: &[usize]) -> Result<pdfcraft_engine::OutlineTree> {
+    pub(crate) fn outline_of(&self, id: DocId, path: &[usize]) -> Result<pdfcraft_engine::OutlineTree> {
         match self.session.outline_tree(id, path) {
             // The engine names the path 0-based; the caller gave it 1-based.
             Some(tree) => tree.map_err(|e| match e {

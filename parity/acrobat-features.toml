@@ -10518,3 +10518,15 @@ commands = []
 tools = ["bookmark_set_open", "bookmark_set_color"]
 evidence = ["crates/automation/tests/it/automation.rs::bookmarks_expand_collapse_and_colour_round_trip"]
 notes = "The document state is `/Count` signed (ISO 32000-1 Table 153: negative is closed, magnitude is the visible descendant count) and `/C`; set_bookmark_open flips the sign and recount() restores every magnitude, ancestors and the outline root included, so a mixed tree of open and closed nodes is right. With no `path`, bookmark_set_open is Expand All / Collapse All. Colourize/Uncolorize are bookmark_set_color with and without a colour. Both are single Edit values, so one undo step. A running reader's pane is its own business: this is what the document says."
+
+[[feature]]
+id = "organize.bookmark-delete-with-pages"
+title = "Delete a bookmark and the pages it covers"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["bookmark_delete"]
+evidence = ["crates/automation/tests/it/automation.rs::deleting_a_bookmark_with_its_pages_takes_them_and_lists_them"]
+notes = "PDFlyer's second menu label on the same command: with `with_pages: true` the pages the node and its subtree point at are deleted with it, listed as its confirm lists them (`- Page 2`, `- Page(s) 2 - 4`, `(No Pages)`), and refused when that would leave the document with no page. One edit batch, so one undo step, where composing bookmark_delete with page_delete was two. DELIBERATELY POINT-ONLY, not exact parity: plan02 calls a range from a destination to the next bookmark INFERRED, so this claims the destination points of the subtree - the node's own page included, deduplicated - and nothing about multi-page bookmark ranges. The listing format is the sibling's help-text observation (01 row 9). The other half of 02 section 8 item 3 - a bookmark whose only page is deleted being deleted, rather than only repointed - is still open and is not claimed here."

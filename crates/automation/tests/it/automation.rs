@@ -10195,6 +10195,79 @@ fn bookmarks_expand_collapse_and_colour_round_trip() {
     assert!(err.to_string().contains("[7]"), "{err}");
 }
 
+/// PDFlyer's "Delete Bookmark …and its Pages": the subtree's *destination points* go with the
+/// bookmark, in one step, listed the way its confirm lists them, refused when every page would go.
+///
+/// Point-only, deliberately: `plan02` calls a range from a destination to the next bookmark
+/// INFERRED, so this claims the pages actually pointed at and not exact PDFlyer parity. Covers the
+/// cases that a subtree walk gets wrong: a leaf (its own page, no children to reach it through), a
+/// parent with both its own page and children, duplicate destinations, a node with no page at all.
+/// How many pages the document has, through doc_info's page list.
+fn page_count(a: &mut Automation, doc: u64) -> usize {
+    ok(a, "doc_info", json!({ "doc": doc }))["pages"].as_array().map_or(0, |p| p.len())
+}
+
+#[test]
+fn deleting_a_bookmark_with_its_pages_takes_them_and_lists_them() {
+    let dir = workdir("bookmark-delete-pages");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 4, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "src.pdf" }));
+    let source = std::fs::read(dir.join("src.pdf")).unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "A", "page": 1, "children": [ { "title": "A1", "page": 3 }, { "title": "A2", "page": 3 } ] },
+            { "title": "B", "page": 2 },
+            { "title": "C", "page": null },
+            { "title": "D", "page": 4 },
+        ] }),
+    );
+
+    // A node with no page and no children: nothing to delete, and it says so rather than guessing.
+    let out = ok(&mut a, "bookmark_delete", json!({ "doc": doc, "path": [3], "with_pages": true }));
+    assert_eq!(out["pages"], json!([]));
+    assert_eq!(out["listed"], json!("(No Pages)"));
+    assert_eq!(json!(page_count(&mut a, doc)), json!(4), "no page went with it");
+
+    // A parent: its own destination and its children's, deduplicated (two children on page 3).
+    let out = ok(&mut a, "bookmark_delete", json!({ "doc": doc, "path": [1], "with_pages": true }));
+    assert_eq!(out["pages"], json!([1, 3]), "own page first, the duplicate once");
+    assert_eq!(out["listed"], json!("- Page 1, - Page 3"));
+    assert_eq!(json!(page_count(&mut a, doc)), json!(2), "two pages left");
+
+    // One undo brings back the bookmark *and* its pages: the batch is one step, not two.
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(json!(page_count(&mut a, doc)), json!(4), "the pages came back");
+    let back = ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"].clone();
+    let titles: Vec<&str> = back.as_array().unwrap().iter().map(|n| n["title"].as_str().unwrap()).collect();
+    assert!(titles.contains(&"A"), "and so did the bookmark: {titles:?}");
+
+    // A leaf: its own page is the whole subtree (this is what an earlier version got wrong).
+    let out = ok(&mut a, "bookmark_delete", json!({ "doc": doc, "path": [3], "with_pages": true }));
+    assert_eq!(out["pages"], json!([4]), "the leaf's own page, not nothing");
+    assert_eq!(out["listed"], json!("- Page 4"));
+    assert_eq!(json!(page_count(&mut a, doc)), json!(3), "three pages left");
+
+    // A subtree covering every page cannot take them all: the document needs one.
+    let two = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": two, "bookmarks": [ { "title": "All", "page": 1, "children": [ { "title": "All2", "page": 2 } ] } ] }),
+    );
+    let err = a.call("bookmark_delete", &json!({ "doc": two, "path": [1], "with_pages": true })).unwrap_err();
+    assert!(err.to_string().contains("no page"), "{err}");
+    assert_eq!(json!(page_count(&mut a, two)), json!(2), "and nothing changed");
+    // Without the flag the pages stay: the old behaviour is untouched.
+    ok(&mut a, "bookmark_delete", json!({ "doc": two, "path": [1] }));
+    assert_eq!(json!(page_count(&mut a, two)), json!(2), "two pages still");
+
+    // The file the document came from is not rewritten by any of this.
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), source, "the source file is untouched");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
@@ -12698,7 +12771,7 @@ fn printer_marks_through_tools() {
     let dir = workdir("printer-marks");
     let mut a = auto(&dir);
     let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
-    let width_before = ok(&mut a, "doc_info", json!({ "doc": doc }))["pages"][0]["width"].as_f64().unwrap_or(0.0);
+    let width_before = json!(page_count(&mut a, doc))[0]["width"].as_f64().unwrap_or(0.0);
     let r = ok(&mut a, "doc_printer_marks", json!({ "doc": doc, "pages": [1], "color_bars": false, "line_weight": 0.5 }));
     assert_eq!(r["undo"], "Add printer marks");
     let info = ok(&mut a, "doc_info", json!({ "doc": doc }));

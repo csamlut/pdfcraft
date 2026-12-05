@@ -475,9 +475,16 @@ pub fn tools() -> Vec<ToolDef> {
             )),
         t("bookmark_rename", "Rename a bookmark", "Change a bookmark's title. Undoable.")
             .with(schema(json!({ "doc": doc(), "path": path("The bookmark"), "title": { "type": "string", "minLength": 1 } }), &["doc", "path", "title"])),
-        t("bookmark_delete", "Delete a bookmark", "Delete a bookmark and the bookmarks under it. Undoable.")
+        t("bookmark_delete", "Delete a bookmark", "Delete a bookmark and the bookmarks under it. Undoable. With `with_pages: true`, the pages the bookmark and its subtree point at go too, listed in `pages` and as PDFlyer lists them (`- Page 2`, `- Page(s) 2 - 4`, `(No Pages)`); refused when that would leave the document with no page. One undo step either way.")
             .destructive()
-            .with(schema(json!({ "doc": doc(), "path": path("The bookmark") }), &["doc", "path"])),
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": path("The bookmark"),
+                    "with_pages": { "type": "boolean", "description": "Also delete the pages the bookmark and its subtree point at (default false)." },
+                }),
+                &["doc", "path"],
+            )),
         t("bookmark_move", "Move a bookmark", "Move a bookmark (with its children) under another parent, or within its level. Undoable.").with(schema(
             json!({ "doc": doc(), "path": path("The bookmark to move"), "parent": path("New parent (omit for the top level)"), "position": { "type": "integer", "minimum": 1, "description": "1-based position among the new parent's children, counted after the bookmark is removed (default: last)." } }),
             &["doc", "path"],
