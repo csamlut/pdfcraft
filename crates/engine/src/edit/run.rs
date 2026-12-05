@@ -10,6 +10,7 @@ use pdfcraft_content::Matrix;
 pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Result<(), EditError> {
     match edit {
         Edit::RotatePages { .. }
+        | Edit::DeletePagesWithBookmarkRules { .. }
         | Edit::DeletePages { .. }
         | Edit::MovePages { .. }
         | Edit::ReversePages { .. }
@@ -530,6 +531,9 @@ fn invalidate_form_script_snapshot(cx: &mut EditCtx) {
 pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx) -> Result<(), EditError> {
     match edit {
         Edit::RotatePages { pages, degrees } => pdfcraft_organize::rotate_pages(doc, pages, *degrees)?,
+        Edit::DeletePagesWithBookmarkRules { pages } => {
+            pdfcraft_organize::delete_pages_with_bookmark_rules(doc, pages)?;
+        }
         Edit::DeletePages { pages } => pdfcraft_organize::delete_pages(doc, pages)?,
         Edit::MovePages { pages, to } => pdfcraft_organize::move_pages(doc, pages, *to)?,
         Edit::ReversePages { pages } => pdfcraft_organize::reverse_pages(doc, pages)?,

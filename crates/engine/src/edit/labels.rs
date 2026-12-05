@@ -183,6 +183,7 @@ impl Edit {
     pub fn label(&self) -> Label {
         match self {
             Edit::RotatePages { pages, .. } => plural("Rotate page", "Rotate pages", pages.len()),
+            Edit::DeletePagesWithBookmarkRules { pages } => plural("Delete page and its bookmarks", "Delete pages and their bookmarks", pages.len()),
             Edit::DeletePages { pages } => plural("Delete page", "Delete pages", pages.len()),
             Edit::MovePages { pages, .. } => plural("Move page", "Move pages", pages.len()),
             Edit::ReversePages { .. } => Label::of("Reverse pages"),

@@ -23,6 +23,11 @@ pub enum Edit {
         pages: Vec<usize>,
         degrees: i64,
     },
+    /// [`DeletePages`] with the recovered bookmark rule: a bookmark left covering no surviving page
+    /// goes with its pages. A scoped mode, so the default deletion is unchanged.
+    DeletePagesWithBookmarkRules {
+        pages: Vec<usize>,
+    },
     DeletePages {
         pages: Vec<usize>,
     },

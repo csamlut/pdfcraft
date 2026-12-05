@@ -267,6 +267,62 @@ pub fn rotate_pages(doc: &mut Document, indices: &[usize], degrees: i64) -> Resu
 /// This operation is not transactional: an error can leave `doc` partially modified. Callers
 /// that need atomic edits (including replacement) must use a working clone and keep it only on
 /// success; discard the working clone on error. The engine does this for its history boundary.
+/// [`delete_pages`] with the recovered PDFlyer bookmark rule as well — a scoped mode, so the default
+/// page deletion keeps its behaviour.
+///
+/// The rule, from the sibling's help-text observation (01 row 3), established here as a contract: a
+/// bookmark whose **own** page goes and whose subtree has **no destination left on a surviving page**
+/// is deleted with the pages; a bookmark that still covers one is repointed by [`delete_pages`] as
+/// before, so a bookmark with surviving children is never lost by mistake.
+///
+/// "Coverage" is the destination **points** of the node and its subtree, deduplicated — deliberately
+/// not a page range, which the sibling marks INFERRED. Returns how many bookmarks went.
+pub fn delete_pages_with_bookmark_rules(doc: &mut Document, indices: &[usize]) -> Result<usize, OrganizeError> {
+    let all = walk(doc)?;
+    check(indices, all.len())?;
+    let deleted: std::collections::HashSet<usize> = indices.iter().copied().collect();
+    let items = outline::bookmarks(doc);
+    let covers = |b: &outline::Bookmark| -> Vec<usize> { items.iter().filter(|o| o.path.starts_with(&b.path)).filter_map(|o| o.page).collect() };
+    // Only a node pointing at a deleted page can be a victim, and only when nothing in its subtree
+    // survives; anything else keeps its place (repointed) or is untouched.
+    let mut victims: Vec<Vec<usize>> = items
+        .iter()
+        .filter(|b| b.page.is_some_and(|p| deleted.contains(&p)))
+        .filter(|b| covers(b).iter().all(|p| deleted.contains(p)))
+        .map(|b| b.path.clone())
+        .collect();
+    // A bookmark whose own page went but whose subtree still covers a surviving page must be
+    // *repointed* to the first of those. `drop_destinations_to` only removes the dead `/Dest`, so this
+    // is the half that keeps such a bookmark alive, and it is done before the victims go so their
+    // paths are still the ones read here.
+    let mut repoints: Vec<(Vec<usize>, usize)> = items
+        .iter()
+        .filter(|b| b.page.is_some_and(|p| deleted.contains(&p)))
+        .filter_map(|b| {
+            let mut survivors: Vec<usize> = covers(b).into_iter().filter(|p| !deleted.contains(p)).collect();
+            survivors.sort_unstable();
+            survivors.first().map(|first| (b.path.clone(), *first))
+        })
+        .collect();
+    // Old index -> the index it has once the deleted pages are gone.
+    let shift = |old: usize| old - deleted.iter().filter(|i| **i < old).count();
+    delete_pages(doc, indices)?;
+    for (path, old) in repoints.drain(..) {
+        outline::set_bookmark_page(doc, &path, shift(old))?;
+    }
+    // Longest paths first, so a shallower victim's path is still valid when its turn comes; a path an
+    // ancestor victim already removed simply no longer resolves.
+    victims.sort();
+    victims.reverse();
+    let mut gone = 0;
+    for path in &victims {
+        if outline::delete_bookmark(doc, path).is_ok() {
+            gone += 1;
+        }
+    }
+    Ok(gone)
+}
+
 pub fn delete_pages(doc: &mut Document, indices: &[usize]) -> Result<(), OrganizeError> {
     let all = walk(doc)?;
     check(indices, all.len())?;

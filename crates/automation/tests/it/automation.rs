@@ -10268,6 +10268,165 @@ fn deleting_a_bookmark_with_its_pages_takes_them_and_lists_them() {
     assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), source, "the source file is untouched");
 }
 
+/// The recovered page-delete bookmark rule, in its scoped mode: a bookmark left covering no surviving
+/// page goes with the pages, one that still covers a page is repointed with its surviving children, and
+/// a bookmark with no destination of its own is *kept* — its own page never went. Coverage is
+/// destination points, so the contract avoids treating every destination as a one-page bookmark.
+#[test]
+fn workpaper_page_delete_rule_takes_only_what_covers_nothing() {
+    fn titles_of(nodes: &[Value], out: &mut Vec<String>) {
+        for n in nodes {
+            out.push(n["title"].as_str().unwrap_or_default().to_string());
+            titles_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), out);
+        }
+    }
+    let dir = workdir("page-delete-rule");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 4, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "src.pdf" }));
+    let source = std::fs::read(dir.join("src.pdf")).unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "Keeps", "page": 3, "bold": true,
+              "children": [ { "title": "Survives", "page": 1 }, { "title": "Goes", "page": 4 } ] },
+            { "title": "Leaf", "page": 2 },
+            { "title": "Twin", "page": 2 },
+            { "title": "Empty", "page": null, "children": [ { "title": "EmptyChild", "page": 2 } ] },
+        ] }),
+    );
+
+    // Delete pages 2 and 4 (1-based): the two duplicates on 2 and the child on 4 go; Keeps still
+    // covers page 3 through itself and page 1 through a child, so it stays.
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [2, 4], "bookmark_rules": "workpaper" }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut titles = Vec::new();
+    titles_of(exported["bookmarks"].as_array().unwrap(), &mut titles);
+    assert!(titles.contains(&"Keeps".to_string()), "a bookmark that still covers a page stays: {titles:?}");
+    assert!(titles.contains(&"Survives".to_string()), "and so does the child that still covers one");
+    assert!(!titles.contains(&"Goes".to_string()), "the child left covering nothing goes");
+    assert!(!titles.contains(&"Leaf".to_string()) && !titles.contains(&"Twin".to_string()), "both duplicates go");
+    assert!(titles.contains(&"Empty".to_string()), "an empty parent is kept: its own page never went");
+    assert!(!titles.contains(&"EmptyChild".to_string()), "while its child, left covering nothing, goes");
+    // The survivor's other outline keys are untouched, not rebuilt.
+    let keeps = exported["bookmarks"].as_array().unwrap().iter().find(|n| n["title"] == json!("Keeps")).unwrap();
+    assert_eq!(keeps["bold"], json!(true), "bold survived");
+    assert_eq!(page_count(&mut a, doc), 2, "pages 1 and 3 are left");
+
+    // One step: undo brings the pages and every bookmark back.
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(page_count(&mut a, doc), 4, "the pages are back");
+    let back = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut titles = Vec::new();
+    titles_of(back["bookmarks"].as_array().unwrap(), &mut titles);
+    assert!(titles.contains(&"Goes".to_string()) && titles.contains(&"EmptyChild".to_string()), "{titles:?}");
+
+    // The last page: a bookmark only on it goes, and the document keeps a page.
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [4], "bookmark_rules": "workpaper" }));
+    let last = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut titles = Vec::new();
+    titles_of(last["bookmarks"].as_array().unwrap(), &mut titles);
+    assert!(!titles.contains(&"Goes".to_string()), "the bookmark on the last page went with it");
+    assert!(titles.contains(&"Keeps".to_string()), "and one before it did not");
+    assert_eq!(page_count(&mut a, doc), 3, "three pages left");
+
+    // The default is untouched by all of this.
+    let before = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [1] }));
+    let after = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut kept = Vec::new();
+    titles_of(after["bookmarks"].as_array().unwrap(), &mut kept);
+    let mut had = Vec::new();
+    titles_of(before["bookmarks"].as_array().unwrap(), &mut had);
+    assert_eq!(kept, had, "keep deletes no bookmark, it only repoints");
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), source, "and the source file is untouched");
+}
+
+/// The coordinator's own fixture, rebuilt here: parent@2 with child@4 and Keep@5, leaf@2, last@5, and an
+/// empty parent whose child is on page 2. Deleting page 2 must leave the parent *targeting* the first
+/// surviving page it covers (old 4 -> new 3), not holding a dead `/Dest` — `drop_destinations_to` only
+/// removes the dead one, so the repoint is ours to make.
+#[test]
+fn workpaper_page_delete_repoints_a_surviving_bookmark_to_its_first_surviving_page() {
+    fn page_of<'a>(nodes: &'a [Value], title: &str) -> Option<Value> {
+        for n in nodes {
+            if n["title"] == json!(title) {
+                return Some(n["page"].clone());
+            }
+            if let Some(found) = page_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), title) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let dir = workdir("page-delete-repoint");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 5, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "Parent", "page": 2, "bold": true,
+              "children": [ { "title": "Child", "page": 4 }, { "title": "Keep", "page": 5 } ] },
+            { "title": "Leaf", "page": 2 },
+            { "title": "Last", "page": 5 },
+            { "title": "EmptyParent", "page": null, "children": [ { "title": "EmptyChild", "page": 2 } ] },
+        ] }),
+    );
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [2], "bookmark_rules": "workpaper" }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let roots = exported["bookmarks"].as_array().unwrap();
+    assert_eq!(page_of(roots, "Parent"), Some(json!(3)), "the parent targets old 4 as new 3, alive");
+    assert_eq!(page_of(roots, "Child"), Some(json!(3)), "and the child it targets is that same page");
+    assert_eq!(page_of(roots, "Keep"), Some(json!(4)), "untouched, and still covered");
+    assert_eq!(page_of(roots, "Last"), Some(json!(4)), "on the last page, which survived");
+    assert_eq!(page_of(roots, "Leaf"), None, "the leaf covered only the deleted page");
+    assert_eq!(page_of(roots, "EmptyParent"), Some(Value::Null), "an empty parent is kept");
+    assert_eq!(page_of(roots, "EmptyChild"), None, "its child covered only the deleted page");
+    let parent = roots.iter().find(|n| n["title"] == json!("Parent")).unwrap();
+    assert_eq!(parent["bold"], json!(true), "custom outline keys are not rebuilt");
+    assert_eq!(page_count(&mut a, doc), 4, "one page went");
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(page_count(&mut a, doc), 5, "one undo brings the page back");
+    let back = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    assert_eq!(page_of(back["bookmarks"].as_array().unwrap(), "Leaf"), Some(json!(2)), "and the leaf");
+}
+
+/// Repeating a page in `pages` must change nothing: `pages()` and `check()` accept duplicates, so a
+/// shift counted from the raw argument list would move the repointed parent one page too far.
+#[test]
+fn workpaper_page_delete_tolerates_repeated_page_arguments() {
+    fn page_of<'a>(nodes: &'a [Value], title: &str) -> Option<Value> {
+        for n in nodes {
+            if n["title"] == json!(title) {
+                return Some(n["page"].clone());
+            }
+            if let Some(found) = page_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), title) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let dir = workdir("page-delete-repeated");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 5, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "Parent", "page": 2, "children": [ { "title": "Child", "page": 4 } ] },
+            { "title": "Leaf", "page": 2 },
+        ] }),
+    );
+    ok(&mut a, "page_delete", json!({ "doc": doc, "pages": [2, 2, 2], "bookmark_rules": "workpaper" }));
+    assert_eq!(page_count(&mut a, doc), 4, "three copies of page 2 are still one page gone");
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let roots = exported["bookmarks"].as_array().unwrap();
+    assert_eq!(page_of(roots, "Parent"), Some(json!(3)), "old 4 is new 3, not shifted twice");
+    assert_eq!(page_of(roots, "Leaf"), None, "and the leaf still went");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};

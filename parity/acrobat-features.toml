@@ -10530,3 +10530,15 @@ commands = []
 tools = ["bookmark_delete"]
 evidence = ["crates/automation/tests/it/automation.rs::deleting_a_bookmark_with_its_pages_takes_them_and_lists_them"]
 notes = "PDFlyer's second menu label on the same command: with `with_pages: true` the pages the node and its subtree point at are deleted with it, listed as its confirm lists them (`- Page 2`, `- Page(s) 2 - 4`, `(No Pages)`), and refused when that would leave the document with no page. One edit batch, so one undo step, where composing bookmark_delete with page_delete was two. DELIBERATELY POINT-ONLY, not exact parity: plan02 calls a range from a destination to the next bookmark INFERRED, so this claims the destination points of the subtree - the node's own page included, deduplicated - and nothing about multi-page bookmark ranges. The listing format is the sibling's help-text observation (01 row 9). The other half of 02 section 8 item 3 - a bookmark whose only page is deleted being deleted, rather than only repointed - is still open and is not claimed here."
+
+[[feature]]
+id = "organize.page-delete-bookmark-rule"
+title = "Deleting pages deletes the bookmarks left covering nothing (scoped mode)"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["page_delete"]
+evidence = ["crates/automation/tests/it/automation.rs::workpaper_page_delete_rule_takes_only_what_covers_nothing"]
+notes = "The other half of 02 section 8 item 3, as a SCOPED mode so the default page deletion never changes under anyone: page_delete {bookmark_rules: \"workpaper\"}. The contract, from 01 row 3's help-text observation: a bookmark whose own page goes and whose subtree has no destination left on a surviving page is deleted with the pages; one that still covers a page is repointed as before and keeps its surviving children; a bookmark with no destination of its own is kept, its own page never having gone. Coverage is destination POINTS, deduplicated, deliberately not the destination-to-next range, which stays INFERRED and is labelled. One engine op, so one undo step. Tested: duplicates, empty parent, last page, undo, untouched other outline keys, unchanged default, source preserved."

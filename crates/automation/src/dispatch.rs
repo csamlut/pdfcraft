@@ -145,7 +145,15 @@ impl Automation {
             "page_enhance_scan" => self.page_enhance_scan(&a)?,
             "page_delete" => {
                 let pages = self.pages(&a, "pages")?;
-                self.apply(&a, Edit::DeletePages { pages })?
+                match a.opt_str("bookmark_rules")?.unwrap_or("keep") {
+                    // "keep" is the long-standing behaviour; "workpaper" is the scoped mode carrying
+                    // the recovered rule, so the default never changes under anyone.
+                    "keep" => self.apply(&a, Edit::DeletePages { pages })?,
+                    "workpaper" => self.apply(&a, Edit::DeletePagesWithBookmarkRules { pages })?,
+                    other => {
+                        return Err(ToolError::InvalidArgs(format!("unknown bookmark_rules {other:?} (keep, workpaper)")));
+                    }
+                }
             }
             "page_move" => {
                 let pages = self.pages(&a, "pages")?;

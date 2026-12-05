@@ -321,10 +321,17 @@ pub fn tools() -> Vec<ToolDef> {
                 }),
                 &["doc"],
             )),
-        t("page_delete", "Delete pages", "Delete pages. Undoable until saved.")
+        t("page_delete", "Delete pages", "Delete pages. Undoable until saved. `bookmark_rules: \"workpaper\"` adds the recovered PDFlyer rule: a bookmark left covering no surviving page is deleted with them, while one that still covers a page is repointed as usual — coverage being the destination points of a bookmark and its subtree, not a page range, which stays inferred. The default (`keep`) never changes behaviour.")
             .destructive()
             .cmd("page.delete")
-            .with(schema(json!({ "doc": doc(), "pages": pages("to delete") }), &["doc", "pages"])),
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "pages": pages("to delete"),
+                    "bookmark_rules": { "type": "string", "enum": ["keep", "workpaper"], "description": "keep (default) or the workpaper rule." },
+                }),
+                &["doc", "pages"],
+            )),
         t("page_move", "Move pages", "Move pages so the first of them lands at position `to` (1-based, counted before the move). Undoable.").with(schema(
             json!({ "doc": doc(), "pages": pages("to move"), "to": { "type": "integer", "minimum": 1 } }),
             &["doc", "pages", "to"],
