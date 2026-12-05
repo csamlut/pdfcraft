@@ -10567,3 +10567,15 @@ commands = ["page.insert_target_sheet"]
 tools = ["page_insert_target_sheet"]
 evidence = ["crates/automation/tests/it/automation.rs::a_target_sheet_goes_above_the_chosen_page_and_repaginates"]
 notes = "The recovered Insert Target Sheets, with the caller supplying the template path (nothing bundled). One page goes ABOVE the chosen page - the help says the sheet displays above the selected page number - and the insert repaginates, which the test shows through a bookmark following its page and through page sizes proving the position. Both vendor templates are a single 612x792 page, so mode names the kind rather than a page count: a template of several pages is refused, as the sibling model refuses it, with page_insert_file named as the generic route. Metadata, one-step undo and the untouched template file are asserted; refusals cover a missing template, a bad mode, an out-of-range page and a multi-page template. Whether Scan reads the sheet afterwards is not claimed."
+
+[[feature]]
+id = "organize.bookmark-split"
+title = "Split a multi-page bookmark into sibling bookmarks"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["bookmark_split"]
+evidence = ["crates/automation/tests/it/automation.rs::splitting_a_bookmark_gives_each_group_a_sibling_without_moving_pages"]
+notes = "The recovered Split Bookmark dialog, whose model the sibling harness states: segments with a title and a page run, a derived title taking an ordinal suffix, and bookmarks left without pages not being created at all. Our tool takes the BOUNDARIES the dialog builds by moving pages one at a time: the original keeps the title as group 1, later groups take a spaced ordinal, and the pages themselves never move. The three recovered refusals are exact - a bookmark with no page (an orphan), one with children, one covering a single page - plus boundaries outside the coverage, out of order, and an empty request. COVERAGE IS THE INFERRED destination-to-next-sibling range, labelled rather than claimed as vendor-confirmed. NOT claimed: the dialog editing itself (per-page Move Up/Down, Add/Remove segment, Rename), its 32-segment or 4096-page bounds, and any physical page reordering, which the plan leaves undocumented."

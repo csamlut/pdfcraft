@@ -75,6 +75,94 @@ fn run(start: usize, last: usize) -> String {
 }
 
 impl Automation {
+    /// Split a bookmark into sibling bookmarks, one per group of the pages it covers.
+    ///
+    /// The recovered Split Bookmark dialog moves pages between segments one at a time; a tool takes the
+    /// **boundaries** instead, which is our expression of the same thing. Everything the dialog's model
+    /// does is honoured: the first segment keeps the original's title and later ones get an ordinal
+    /// suffix, a group left without pages is not created, and the pages themselves never move.
+    ///
+    /// Refused (the recovered dialog's own refusals, plus the boundaries): a bookmark without pages
+    /// (an orphan), one with children, one covering a single page, boundaries outside or out of order,
+    /// and nothing to do.
+    ///
+    /// The pages it covers are the run from its destination to the page before its next sibling — the
+    /// **INFERRED** range the sibling labels, not a vendor-confirmed rule.
+    pub(crate) fn bookmark_split(&mut self, a: &Args) -> Result<Value> {
+        let id = self.doc(&a)?.id;
+        let path = a.path("path")?;
+        let tree = self.outline_of(id, &[])?;
+        let (node, parent, index) = Self::find_node(&tree.nodes, &path).ok_or_else(|| ToolError::InvalidArgs(format!("no bookmark at {path:?}")))?;
+        if !node.children.is_empty() {
+            return Err(ToolError::InvalidArgs("a bookmark with children cannot be split".into()));
+        }
+        // `outline_of` gives 0-based pages; the tool speaks 1-based boundaries, so convert once here.
+        let Some(first) = node.page.map(|p| p + 1) else {
+            return Err(ToolError::InvalidArgs("a bookmark without a page (an orphan) cannot be split".into()));
+        };
+        let pages = self.doc(&a)?.info.pages.len();
+        // The run it covers: to the page before the next sibling, or to the end.
+        let end = parent.get(index + 1).and_then(|s| s.page).map_or(pages + 1, |p| p + 1);
+        let covered = end.saturating_sub(first);
+        if covered < 2 {
+            return Err(ToolError::InvalidArgs("a bookmark covering a single page cannot be split".into()));
+        }
+        let mut at: Vec<usize> = a.opt_ints("at")?.unwrap_or_default().into_iter().map(|p| p.max(0) as usize).collect();
+        at.sort_unstable();
+        at.dedup();
+        if at.is_empty() {
+            return Err(ToolError::InvalidArgs("at must name at least one page to start a group".into()));
+        }
+        for page in &at {
+            if *page <= first || *page > first + covered - 1 {
+                return Err(ToolError::InvalidArgs(format!(
+                    "a boundary must be inside the pages this bookmark covers ({first}..{})",
+                    first + covered - 1
+                )));
+            }
+        }
+        // One group per boundary: the first segment is the original, the rest are new siblings after it.
+        let base = node.title.clone();
+        let mut edits = Vec::with_capacity(at.len());
+        for (k, page) in at.iter().enumerate().rev() {
+            // The original keeps the title as group 1; every new sibling is group 2, 3, …
+            let title = format!("{base} {}", k + 2);
+            let after = index + k + 1;
+            edits.push(Edit::AddBookmark {
+                parent: path[..path.len() - 1].to_vec(),
+                index: after,
+                title,
+                page: page.saturating_sub(1),
+                left: None,
+                top: None,
+            });
+            if let Some(colour) = node.color {
+                edits.push(Edit::SetBookmarkColor {
+                    path: {
+                        let mut p = path[..path.len() - 1].to_vec();
+                        p.push(after);
+                        p
+                    },
+                    color: Some(colour.map(f64::from)),
+                });
+            }
+        }
+        // Descending inserts keep every earlier index valid, so the paths above are the final ones.
+        edits.reverse();
+        let count = edits.iter().filter(|e| matches!(e, Edit::AddBookmark { .. })).count();
+        self.apply(&a, Edit::Batch { label: "Split bookmark".into(), edits })?;
+        Ok(json!({ "path": path, "groups": count + 1, "first_pages": at.clone() }))
+    }
+
+    /// The node at `path`, its sibling list, and its index in it.
+    fn find_node<'a>(nodes: &'a [OutlineNode], path: &[usize]) -> Option<(&'a OutlineNode, &'a [OutlineNode], usize)> {
+        let (index, rest) = path.split_first()?;
+        let node = nodes.get(*index)?;
+        if rest.is_empty() { Some((node, nodes, *index)) } else { Self::find_node(&node.children, rest) }
+    }
+
+    /// The whole outline (or a subtree), as the portable tree: what `bookmark_export` hands back and
+    /// `bookmark_import` takes.
     pub(crate) fn bookmark_export(&self, a: &Args) -> Result<Value> {
         let id = self.doc(a)?.id;
         let path = a.opt_path("path")?.unwrap_or_default();

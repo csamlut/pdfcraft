@@ -10586,6 +10586,54 @@ fn a_target_sheet_goes_above_the_chosen_page_and_repaginates() {
     assert!(a.call("page_insert_target_sheet", &json!({ "doc": doc, "path": "sheet.pdf", "page": 9 })).is_err());
 }
 
+/// Splitting a bookmark: the recovered dialog's own refusals, ordinal titles for the later groups,
+/// pages that do not move, and the coverage labelled as the INFERRED run to the next sibling. The tool
+/// takes the boundaries the dialog builds by moving pages one at a time.
+#[test]
+fn splitting_a_bookmark_gives_each_group_a_sibling_without_moving_pages() {
+    let dir = workdir("bookmark-split");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 4, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "src.pdf" }));
+    let source = std::fs::read(dir.join("src.pdf")).unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "Finding", "page": 1 },
+            { "title": "Single", "page": 3 },
+            { "title": "Parent", "page": 4, "children": [ { "title": "Kid", "page": 4 } ] },
+            { "title": "Orphan", "page": null },
+        ] }),
+    );
+    fn refused(a: &mut Automation, args: Value) -> String {
+        a.call("bookmark_split", &args).unwrap_err().to_string()
+    }
+    // The three refusals the recovered dialog has, plus the boundaries and an empty request.
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [3], "at": [4] })).contains("children"), "a bookmark with children");
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [4], "at": [1] })).contains("orphan"), "an orphan");
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [2], "at": [3] })).contains("single page"), "a single-page bookmark");
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [1], "at": [4] })).contains("inside"), "a boundary outside the coverage");
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [1], "at": [1] })).contains("inside"), "the first page is not a boundary");
+    assert!(refused(&mut a, json!({ "doc": doc, "path": [1], "at": [] })).contains("at must name"), "nothing to do");
+
+    // "Finding" covers pages 1-2 (to the page before "Single"), so a boundary at 2 makes two groups.
+    let out = ok(&mut a, "bookmark_split", json!({ "doc": doc, "path": [1], "at": [2] }));
+    assert_eq!(out["groups"], json!(2));
+    let roots = ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"].clone();
+    let roots = roots.as_array().unwrap();
+    let titles: Vec<&str> = roots.iter().map(|n| n["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, vec!["Finding", "Finding 2", "Single", "Parent", "Orphan"], "one sibling per group, ordinal title");
+    assert_eq!(roots[0]["page"], json!(1));
+    assert_eq!(roots[1]["page"], json!(2), "the second group starts at the boundary page");
+    assert_eq!(page_count(&mut a, doc), 4, "the pages themselves do not move");
+
+    // One undo, and the file the document came from is untouched.
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(ok(&mut a, "bookmark_export", json!({ "doc": doc }))["bookmarks"].as_array().unwrap().len(), 4, "one undo");
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), source, "the source file is untouched");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};

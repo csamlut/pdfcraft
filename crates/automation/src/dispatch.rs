@@ -267,6 +267,7 @@ impl Automation {
                 let (path, title) = (a.path("path")?, a.str("title")?.to_string());
                 self.apply(&a, Edit::RenameBookmark { path, title })?
             }
+            "bookmark_split" => self.bookmark_split(&a)?,
             "bookmark_delete" => {
                 let path = a.path("path")?;
                 if !a.opt_bool("with_pages")?.unwrap_or(false) {

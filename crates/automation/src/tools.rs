@@ -502,6 +502,16 @@ pub fn tools() -> Vec<ToolDef> {
             )),
         t("bookmark_rename", "Rename a bookmark", "Change a bookmark's title. Undoable.")
             .with(schema(json!({ "doc": doc(), "path": path("The bookmark"), "title": { "type": "string", "minLength": 1 } }), &["doc", "path", "title"])),
+        t("bookmark_split", "Split a bookmark", "Split a bookmark into sibling bookmarks, one per group of the pages it covers, at the given 1-based page boundaries (`at`): the first group keeps the title, later ones take an ordinal suffix, and the pages themselves do not move. The recovered Split Bookmark dialog moves pages between segments one at a time; this takes the boundaries. Refused for a bookmark with no page, one with children, one covering a single page, boundaries outside or out of order, and nothing to do. The pages covered are the run to the page before its next sibling (the INFERRED range). Undoable in one step.")
+            .destructive()
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": path("The bookmark"),
+                    "at": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Pages that start a group, 1-based, inside the pages the bookmark covers." },
+                }),
+                &["doc", "path", "at"],
+            )),
         t("bookmark_delete", "Delete a bookmark", "Delete a bookmark and the bookmarks under it. Undoable. With `with_pages: true`, the pages the bookmark and its subtree point at go too, listed in `pages` and as PDFlyer lists them (`- Page 2`, `- Page(s) 2 - 4`, `(No Pages)`); refused when that would leave the document with no page. One undo step either way.")
             .destructive()
             .with(schema(
