@@ -6,7 +6,7 @@ use egui::{Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use pdfcraft_render::Annotation;
-use pdfcraft_ui_egui::{SamlutPdfApp, QuickTool};
+use pdfcraft_ui_egui::{QuickTool, SamlutPdfApp};
 
 use crate::support;
 

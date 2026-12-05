@@ -43,6 +43,10 @@ fn view_transform_to_user(info: &pdfcraft_render::PageInfo, m: [f64; 6]) -> Resu
 
 impl Automation {
     /// Run the tool `name` with JSON `args` (an object; `null` means no arguments).
+    /// The one dispatcher. It is a long match on tool name on purpose: a table plus a lookup would
+    /// hide the arms, and the complexity budget is per function, so it carries the allow rather than
+    /// growing a second layer of indirection.
+    #[allow(clippy::cognitive_complexity)]
     pub fn call(&mut self, name: &str, args: &Value) -> Result<Vec<Content>> {
         let empty = json!({});
         let args = if args.is_null() { &empty } else { args };
@@ -252,14 +256,12 @@ impl Automation {
                 } else {
                     None
                 };
-                let edits = vec![
-                    Edit::SetBookmarkMarker { path: path.clone(), marked },
-                    Edit::SetBookmarkColor { path, color },
-                ];
+                let edits = vec![Edit::SetBookmarkMarker { path: path.clone(), marked }, Edit::SetBookmarkColor { path, color }];
                 // One step to undo: the marker and its colour go together.
                 self.apply(&a, Edit::Batch { label: "Status mark".into(), edits })?
             }
             "doc_clean_copy" => self.doc_clean_copy(&a)?,
+            "doc_export_multipage_tiff" => self.export_multipage_tiff(&a)?,
             "bookmark_set_style" => {
                 let path = a.path("path")?;
                 // Left out keeps the colour; [0, 0, 0] is the default black.

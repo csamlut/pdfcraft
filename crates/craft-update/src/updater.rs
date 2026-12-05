@@ -794,10 +794,7 @@ mod tests {
         let ext = platform.download_kinds().first().map_or(".zip", |k| k.suffix());
         let name = format!("photocraft-9.0.0-{token}{ext}");
         let url = format!("https://github.com/storytold/photocraft/releases/download/v9.0.0/{name}");
-        let release = Release {
-            assets: vec![crate::release::Asset { name, size: 1, url: url.clone(), sha256: None }],
-            ..newer()
-        };
+        let release = Release { assets: vec![crate::release::Asset { name, size: 1, url: url.clone(), sha256: None }], ..newer() };
         assert_eq!(download_action(&PHOTOCRAFT, &release), Action::OpenUrl(url));
         // Nothing this machine can install: the releases page, as before.
         assert_eq!(download_action(&PHOTOCRAFT, &newer()), Action::OpenUrl(PHOTOCRAFT.releases_url()));

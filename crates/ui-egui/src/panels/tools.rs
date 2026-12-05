@@ -1,6 +1,6 @@
 use super::edit::{actions_menu, edit_panel, stamp_palette};
 use super::{
-    Align2, Availability, Color32, CornerRadius, LeftPanel, SamlutPdfApp, Rect, Sense, Stroke, TOOL_GROUPS, Tokens, ToolGroup, catalog, icons, theme,
+    Align2, Availability, Color32, CornerRadius, LeftPanel, Rect, SamlutPdfApp, Sense, Stroke, TOOL_GROUPS, Tokens, ToolGroup, catalog, icons, theme,
     vec2, widgets,
 };
 

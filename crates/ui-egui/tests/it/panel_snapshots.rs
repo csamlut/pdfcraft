@@ -11,7 +11,7 @@ use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use pdfcraft_engine::Session;
-use pdfcraft_ui_egui::{SamlutPdfApp, RightPanel};
+use pdfcraft_ui_egui::{RightPanel, SamlutPdfApp};
 
 use crate::support;
 

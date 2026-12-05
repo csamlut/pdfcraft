@@ -10054,6 +10054,86 @@ fn nested_forms_pdf(depths: &[usize]) -> Vec<u8> {
 
 /// #3120: export reads forms as deeply nested as the renderer draws them (13 used to lose their
 /// text), and its result says which pages draw forms past that, whose text is missing.
+/// A multi-page TIFF export: one file, the pages in document order with their own sizes, the source
+/// untouched, and no temporary left behind. Distinct page sizes (page 2 rotated) are what prove the
+/// order rather than assume it.
+#[test]
+fn multipage_tiff_is_one_file_with_the_pages_in_order() {
+    let dir = workdir("multipage-tiff");
+    let mut a = auto(&dir);
+    // A user's own file with the tempting name: a fixed `<path>.tmp` would clobber it.
+    std::fs::write(dir.join("out.tif.tmp"), b"somebody else's").unwrap();
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 200, "height": 300 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "src.pdf" }));
+    let before = std::fs::read(dir.join("src.pdf")).unwrap();
+
+    let doc = ok(&mut a, "doc_open", json!({ "path": "src.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "page_rotate", json!({ "doc": doc, "pages": [2], "degrees": 90 }));
+    let out = ok(&mut a, "doc_export_multipage_tiff", json!({ "doc": doc, "path": "out.tif", "dpi": 72 }));
+    assert_eq!(out["pages"], 3);
+    assert_eq!(out["sizes"], json!([[200, 300], [300, 200], [200, 300]]), "page 2 keeps its rotation, in order");
+
+    let bytes = std::fs::read(dir.join("out.tif")).unwrap();
+    let mut d = tiff::decoder::Decoder::new(std::io::Cursor::new(&bytes[..])).unwrap();
+    let mut sizes = Vec::new();
+    loop {
+        sizes.push(d.dimensions().unwrap());
+        let _ = d.read_image().unwrap();
+        if !d.more_images() {
+            break;
+        }
+        d.next_image().unwrap();
+    }
+    assert_eq!(sizes, vec![(200, 300), (300, 200), (200, 300)], "three pages in one chained file");
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), before, "the source file is unchanged");
+    assert_eq!(std::fs::read(dir.join("out.tif.tmp")).unwrap(), b"somebody else's", "an unrelated .tmp survives");
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".samlutpdf-tiff-"))
+        .collect();
+    assert!(leftovers.is_empty(), "no temporary was left: {leftovers:?}");
+}
+
+/// A failed export leaves the destination exactly as it was, and touches nothing that is not its own:
+/// the pages are streamed into a created-new temporary, so a user's own `out.tif.tmp` survives.
+#[test]
+fn a_failed_multipage_tiff_export_keeps_the_existing_output() {
+    let dir = workdir("multipage-tiff-failure");
+    let mut a = auto(&dir);
+    std::fs::write(dir.join("out.tif"), b"previous work").unwrap();
+    std::fs::write(dir.join("out.tif.tmp"), b"somebody else's").unwrap();
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 100, "height": 100 }))["doc"].as_u64().unwrap();
+    // Page 99 does not exist: the render never starts.
+    let err = a.call("doc_export_multipage_tiff", &json!({ "doc": doc, "path": "out.tif", "pages": [99] })).unwrap_err();
+    assert!(err.to_string().contains("99"), "{err}");
+    assert_eq!(std::fs::read(dir.join("out.tif")).unwrap(), b"previous work", "the old file is untouched");
+    assert_eq!(std::fs::read(dir.join("out.tif.tmp")).unwrap(), b"somebody else's", "an unrelated .tmp survives");
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".samlutpdf-tiff-"))
+        .collect();
+    assert!(leftovers.is_empty(), "our own temporary was cleaned up: {leftovers:?}");
+}
+
+/// A TIFF written over the open document's own file would replace the PDF it is drawn from, and the
+/// tool promises the source is left alone, so it is refused with a message saying what to do.
+#[test]
+fn multipage_tiff_refuses_the_open_documents_own_file() {
+    let dir = workdir("multipage-tiff-source");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 1, "width": 100, "height": 100 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "src.pdf" }));
+    let before = std::fs::read(dir.join("src.pdf")).unwrap();
+    let doc = ok(&mut a, "doc_open", json!({ "path": "src.pdf" }))["doc"].as_u64().unwrap();
+    let err = a.call("doc_export_multipage_tiff", &json!({ "doc": doc, "path": "src.pdf" })).unwrap_err();
+    assert!(err.to_string().contains("own file"), "{err}");
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), before, "the source PDF is intact");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
@@ -14722,22 +14802,13 @@ fn acroform_fixture(fields: &[(&str, &str)], body: &str) -> Vec<u8> {
     objects.push((1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 3 0 R >>".into()));
     objects.push((2, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>".into()));
     objects.push((3, format!("<< /Fields [{}] /DA (/Helv 0 Tf 0 g) >>", refs.join(" "))));
-    objects.push((
-        4,
-        format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Annots [{}] >>",
-            refs.join(" ")
-        ),
-    ));
+    objects.push((4, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Annots [{}] >>", refs.join(" "))));
     objects.push((5, format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len())));
     for (i, (name, value)) in fields.iter().enumerate() {
         let y = 600 - (i as i64) * 40;
         objects.push((
             field_ids[i],
-            format!(
-                "<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /V ({value}) /Rect [40 {y} 300 {}] /P 4 0 R >>",
-                y + 20
-            ),
+            format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /V ({value}) /Rect [40 {y} 300 {}] /P 4 0 R >>", y + 20),
         ));
     }
     // A real xref, one subsection per run of consecutive numbers, plus the free head.
@@ -14840,11 +14911,7 @@ fn inflate_zip_parts(bytes: &[u8]) -> String {
 /// Copies of the input and the outputs are kept for an independent check.
 #[test]
 fn export_carries_every_filled_field_value_in_every_promised_format() {
-    const FIELDS: [(&str, &str); 3] = [
-        ("TenantName", "SENTINEL-ALPHA-7731"),
-        ("Amount", "1234.56"),
-        ("Note", "Sentinel note & ampersand"),
-    ];
+    const FIELDS: [(&str, &str); 3] = [("TenantName", "SENTINEL-ALPHA-7731"), ("Amount", "1234.56"), ("Note", "Sentinel note & ampersand")];
     const BODY: &str = "SENTINEL-BODY-TEXT";
 
     let dir = workdir("export-regression");
@@ -14894,11 +14961,7 @@ fn export_carries_the_sibling_synthetic_sources_text() {
         let plain = ok(&mut a, "doc_export_text", json!({ "doc": doc, "path": "source.txt" }));
         assert!(plain["bytes"].as_u64().unwrap_or(0) > 0, "{name} has text");
         let expected = std::fs::read_to_string(dir.join("source.txt")).unwrap();
-        let words: Vec<&str> = expected
-            .split_whitespace()
-            .filter(|w| w.len() > 3 && w.chars().all(|c| c.is_ascii_alphanumeric()))
-            .take(3)
-            .collect();
+        let words: Vec<&str> = expected.split_whitespace().filter(|w| w.len() > 3 && w.chars().all(|c| c.is_ascii_alphanumeric())).take(3).collect();
         assert!(!words.is_empty(), "{name} gave no words to look for");
         for ext in ["xlsx", "docx", "pptx", "html", "rtf", "md"] {
             ok(&mut a, "doc_export_office", json!({ "doc": doc, "path": format!("{name}.{ext}") }));

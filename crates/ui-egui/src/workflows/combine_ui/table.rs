@@ -1,7 +1,7 @@
 use super::files::{Columns, Lock, RowAction, SortKey};
 use super::parts::{ago, utc_stamp};
 use super::{
-    Align, Color32, Column, CornerRadius, ERROR, Layout, Modifiers, SamlutPdfApp, Rect, Sense, Stroke, TableBuilder, Tokens, WARNING, icons, theme,
+    Align, Color32, Column, CornerRadius, ERROR, Layout, Modifiers, Rect, SamlutPdfApp, Sense, Stroke, TableBuilder, Tokens, WARNING, icons, theme,
     vec2,
 };
 

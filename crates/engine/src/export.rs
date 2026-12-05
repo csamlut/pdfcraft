@@ -21,12 +21,19 @@ const MAX_IMAGE_WORKERS: usize = 8;
 const IMAGE_MEMORY: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Page `page` drawn at `dpi` and encoded as `format`, saying it was drawn at `used` dpi.
-fn draw_image(renderer: &mut PageRenderer, page: usize, dpi: f64, format: ImageFormat, used: f64) -> Result<Vec<u8>, String> {
+/// Page `page` drawn at `dpi`, as its size and premultiplied RGBA. The drawing half of
+/// [`draw_image`], for a format that spans pages.
+fn draw_raster(renderer: &mut PageRenderer, page: usize, dpi: f64) -> Result<(u32, u32, Vec<u8>), String> {
     let r = renderer.render(RenderRequest { page, scale: (dpi.clamp(18.0, 1200.0) / 72.0) as f32, ..Default::default() });
     if let Some(e) = r.error {
         return Err(format!("page {}: {e}", page + 1));
     }
-    encode_image(r.width, r.height, &r.rgba, format, used)
+    Ok((r.width, r.height, r.rgba.to_vec()))
+}
+
+fn draw_image(renderer: &mut PageRenderer, page: usize, dpi: f64, format: ImageFormat, used: f64) -> Result<Vec<u8>, String> {
+    let (width, height, rgba) = draw_raster(renderer, page, dpi)?;
+    encode_image(width, height, &rgba, format, used)
 }
 
 /// Tells the workers of [`Exporter::images`] to stop when dropped.
@@ -144,6 +151,31 @@ impl Exporter {
         self.check(page)?;
         let used = self.dpi_used(page, dpi);
         draw_image(&mut self.renderer, page, dpi, format, used)
+    }
+
+    /// Page `page` as its size, the resolution it was actually drawn at, and premultiplied RGBA.
+    ///
+    /// [`Exporter::image`] encodes each page on its own; a format that spans pages (a multi-page
+    /// TIFF) needs the rasters themselves, and the resolution each was drawn at for its tags.
+    pub fn raster(&mut self, page: usize, dpi: f64) -> Result<(u32, u32, f64, Vec<u8>), String> {
+        self.check(page)?;
+        let used = self.dpi_used(page, dpi);
+        draw_raster(&mut self.renderer, page, dpi).map(|(width, height, rgba)| (width, height, used, rgba))
+    }
+
+    /// [`Exporter::raster`] for pages `pages`, in order. Single-threaded on purpose: the whole point
+    /// is to collect every raster before one encoder writes them, so order is the caller's list.
+    pub fn rasters(
+        &mut self,
+        pages: &[usize],
+        dpi: f64,
+        mut sink: impl FnMut(usize, u32, u32, f64, Vec<u8>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        for &page in pages {
+            let (width, height, used, rgba) = self.raster(page, dpi)?;
+            sink(page, width, height, used, rgba)?;
+        }
+        Ok(())
     }
 
     /// Pages `pages` as image files of `format`, handed to `sink` in order with their page
@@ -449,6 +481,124 @@ pub fn encode_tiff(width: u32, height: u32, premultiplied: &[u8], dpi: f64) -> R
     tags.write_tag(Tag::YResolution, resolution).map_err(err)?;
     image.write_data(&rgb).map_err(err)?;
     Ok(out.into_inner())
+}
+
+/// Premultiplied RGBA pages → **one** multi-page TIFF (RGB, LZW-compressed), in the order given.
+///
+/// Holds every raster at once; [`TiffPages`] is the streaming form, for a caller that renders into a
+/// file and should not keep the whole document in memory.
+pub fn encode_tiff_pages(pages: &[(u32, u32, f64, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    if pages.is_empty() {
+        return Err("a multi-page TIFF needs at least one page".to_string());
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut tiff = TiffPages::new(&mut out)?;
+        for (index, (width, height, dpi, premultiplied)) in pages.iter().enumerate() {
+            tiff.page(*width, *height, *dpi, premultiplied)
+                .map_err(|e| if e.starts_with("page ") { e } else { format!("page {}: {e}", index + 1) })?;
+        }
+    }
+    Ok(out.into_inner())
+}
+
+/// A multi-page TIFF being written page by page into a sink, one page's raster in hand at a time.
+///
+/// The per-page settings are [`encode_tiff`]'s exactly (RGB over white, LZW, resolution in
+/// hundredths of an inch), so a streamed file and a buffered one are the same bytes for the same
+/// input. Dropping the `TiffPages` finishes the last image's directory, so the sink is complete
+/// once this value is gone; on any error the sink holds however many pages were written.
+pub struct TiffPages<W: std::io::Write + std::io::Seek> {
+    encoder: tiff::encoder::TiffEncoder<W>,
+}
+
+impl<W: std::io::Write + std::io::Seek> TiffPages<W> {
+    /// Start a multi-page TIFF in `sink`.
+    pub fn new(sink: W) -> Result<Self, String> {
+        let err = |e: tiff::TiffError| e.to_string();
+        let encoder = tiff::encoder::TiffEncoder::new(sink).map_err(err)?.with_compression(tiff::encoder::Compression::Lzw);
+        Ok(Self { encoder })
+    }
+
+    /// Append one page, premultiplied RGBA composited over white, at `dpi`.
+    pub fn page(&mut self, width: u32, height: u32, dpi: f64, premultiplied: &[u8]) -> Result<(), String> {
+        use tiff::encoder::{Rational, colortype::RGB8};
+        use tiff::tags::{ResolutionUnit, Tag};
+        let err = |e: tiff::TiffError| e.to_string();
+        check_raster(width, height, premultiplied)?;
+        let rgb = over_white(premultiplied);
+        let mut image = self.encoder.new_image::<RGB8>(width, height).map_err(err)?;
+        // In hundredths: a page drawn at a lowered resolution (`Exporter::dpi_used`) is rarely whole.
+        let resolution = Rational { n: (dpi * 100.0).round() as u32, d: 100 };
+        let tags = image.encoder();
+        tags.write_tag(Tag::ResolutionUnit, ResolutionUnit::Inch).map_err(err)?;
+        tags.write_tag(Tag::XResolution, resolution.clone()).map_err(err)?;
+        tags.write_tag(Tag::YResolution, resolution).map_err(err)?;
+        image.write_data(&rgb).map_err(err)?;
+        Ok(())
+    }
+
+    /// Finish the file: the last image's directory is written when the encoder is dropped.
+    ///
+    /// `tiff 0.11`'s encoder does not hand its writer back, so with a `File` sink this is enough —
+    /// every earlier write already reached the OS, and the final directory is the only unchecked
+    /// write (a `BufWriter` would hide a flush error instead of surfacing it on each page).
+    pub fn finish(self) {}
+}
+
+#[cfg(test)]
+mod tiff_pages_tests {
+    use super::encode_tiff_pages;
+
+    /// Decode every page of a multi-page TIFF as (width, height, its first pixel).
+    fn pages(bytes: &[u8]) -> Vec<(u32, u32, [u8; 3])> {
+        let mut d = tiff::decoder::Decoder::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut out = Vec::new();
+        loop {
+            let (w, h) = d.dimensions().unwrap();
+            let read = match d.read_image().unwrap() {
+                tiff::decoder::DecodingResult::U8(v) => v,
+                other => panic!("expected 8-bit samples, got {other:?}"),
+            };
+            out.push((w, h, [read[0], read[1], read[2]]));
+            if !d.more_images() {
+                break;
+            }
+            d.next_image().unwrap();
+        }
+        out
+    }
+
+    /// One file, the pages in the order given, each with its own size and its own content. Distinct
+    /// sizes and colours per page are what make the order provable rather than assumed.
+    #[test]
+    fn pages_keep_their_order_size_and_content() {
+        let raster = |w: u32, h: u32, colour: [u8; 4]| (0..w * h).flat_map(|_| colour).collect::<Vec<u8>>();
+        let list = vec![
+            (2u32, 3u32, 300.0f64, raster(2, 3, [255, 0, 0, 255])),
+            (5, 4, 150.0, raster(5, 4, [0, 255, 0, 255])),
+            (1, 1, 72.0, raster(1, 1, [0, 0, 255, 255])),
+        ];
+        let bytes = encode_tiff_pages(&list).unwrap();
+        assert_eq!(pages(&bytes), vec![(2, 3, [255, 0, 0]), (5, 4, [0, 255, 0]), (1, 1, [0, 0, 255])]);
+        // It is one file with three pages, not three files: the IFDs chain inside it.
+        assert_eq!(std::str::from_utf8(&bytes[..4]).unwrap(), "II*\0");
+    }
+
+    /// An empty list, and a page whose raster is not its size, are errors rather than panics.
+    #[test]
+    fn bad_input_is_an_error() {
+        assert!(encode_tiff_pages(&[]).unwrap_err().contains("at least one page"));
+        let short = encode_tiff_pages(&[(2, 2, 72.0, vec![0u8; 4 * 3])]).unwrap_err();
+        assert!(short.contains("page 1"), "{short}");
+    }
+
+    /// A translucent raster is flattened onto white, exactly as the per-page TIFF path does.
+    #[test]
+    fn translucency_becomes_white_paper() {
+        let bytes = encode_tiff_pages(&[(1, 1, 72.0, vec![255, 0, 0, 0])]).unwrap();
+        assert_eq!(pages(&bytes), vec![(1, 1, [255, 255, 255])]);
+    }
 }
 
 #[cfg(test)]

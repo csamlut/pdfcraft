@@ -5,7 +5,7 @@ use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{Dialog, SamlutPdfApp, RECENT_FILES_DEFAULT, RecentFile};
+use pdfcraft_ui_egui::{Dialog, RECENT_FILES_DEFAULT, RecentFile, SamlutPdfApp};
 
 use crate::support;
 

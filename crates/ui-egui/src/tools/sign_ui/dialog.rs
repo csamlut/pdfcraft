@@ -1,5 +1,5 @@
 use super::{
-    Align, Appearance, AppearanceLabels, Color32, CornerRadius, KEY_ALGORITHMS, Layout, NewIdDraft, SamlutPdfApp, Rect, SavedSig, SignGraphic,
+    Align, Appearance, AppearanceLabels, Color32, CornerRadius, KEY_ALGORITHMS, Layout, NewIdDraft, Rect, SamlutPdfApp, SavedSig, SignGraphic,
     SignStep, StatusCaptions, Stroke, Tokens, icons, sign, theme, vec2, widgets,
 };
 #[cfg(not(target_arch = "wasm32"))]

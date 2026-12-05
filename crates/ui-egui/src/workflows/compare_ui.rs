@@ -7,7 +7,7 @@ use pdfcraft_engine::DocId;
 use pdfcraft_engine::compare::{Comparison, Kind};
 
 use crate::theme::{self, Tokens};
-use crate::{SamlutPdfApp, RightPanel, widgets};
+use crate::{RightPanel, SamlutPdfApp, widgets};
 
 /// The last comparison.
 pub struct CompareState {

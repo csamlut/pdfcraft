@@ -8,7 +8,7 @@
 
 use pdfcraft_cos::{Document, ObjRef};
 
-use crate::lookup::{annot_dict, annot_ref, annots, page_refs};
+use crate::lookup::{annots, page_refs};
 use crate::{AnnotError, delete_annotation};
 
 /// Subtypes a clean copy keeps: navigation (link) and form structure (widget).

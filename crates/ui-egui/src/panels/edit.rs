@@ -1,6 +1,6 @@
 use super::tools::row_label;
 use super::{
-    Align2, Availability, Color32, CornerRadius, LeftPanel, SamlutPdfApp, Rect, Sense, Stroke, Tokens, ToolGroup, ToolItem, catalog, icons, theme,
+    Align2, Availability, Color32, CornerRadius, LeftPanel, Rect, SamlutPdfApp, Sense, Stroke, Tokens, ToolGroup, ToolItem, catalog, icons, theme,
     vec2, widgets,
 };
 

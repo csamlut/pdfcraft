@@ -3,7 +3,7 @@
 //! portfolio's tab shows its file list even with the right panel closed.
 
 use egui_kittest::Harness;
-use pdfcraft_ui_egui::{SamlutPdfApp, RightPanel};
+use pdfcraft_ui_egui::{RightPanel, SamlutPdfApp};
 
 /// A one-page PDF.
 const PAGE: &[u8] = b"%PDF-1.7

@@ -6,7 +6,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use pdfcraft_render::DestView;
 use pdfcraft_ui_egui::canvas::Fit;
-use pdfcraft_ui_egui::{OpenOutcome, SamlutPdfApp, RightPanel};
+use pdfcraft_ui_egui::{OpenOutcome, RightPanel, SamlutPdfApp};
 
 /// Six Letter (612×792) pages, objects 3 to 8; `catalog` is added to the catalog dictionary.
 /// Object 9 is an outline (one bookmark, object 10) that `/Outlines 9 0 R` can use.

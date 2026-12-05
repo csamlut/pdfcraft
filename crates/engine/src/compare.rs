@@ -284,25 +284,21 @@ impl crate::Document {
                 let unit = display_unit(info);
                 let reading = pdfcraft_edit::reading_blocks_checked(cos, i).unwrap_or_default();
                 let forms_unread = reading.truncated;
-                let blocks = reading
-                    .blocks
-                    .into_iter()
-                    .filter(|b| !b.text.trim().is_empty())
-                    .map(|b| {
-                        let (bold, italic) = weight_and_slant(&b.base_font);
-                        // `text` is trimmed; the editor text keeps the source's own spaces.
-                        let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
-                        pdfcraft_export::Block {
-                            space_around,
-                            text: b.text,
-                            rect: visible_rect(b.rect),
-                            size: b.size * unit,
-                            bold,
-                            italic,
-                            color: b.color,
-                            rotation: b.rotation - f64::from(info.rotation),
-                        }
-                    });
+                let blocks = reading.blocks.into_iter().filter(|b| !b.text.trim().is_empty()).map(|b| {
+                    let (bold, italic) = weight_and_slant(&b.base_font);
+                    // `text` is trimmed; the editor text keeps the source's own spaces.
+                    let space_around = [b.editor_text.starts_with(char::is_whitespace), b.editor_text.ends_with(char::is_whitespace)];
+                    pdfcraft_export::Block {
+                        space_around,
+                        text: b.text,
+                        rect: visible_rect(b.rect),
+                        size: b.size * unit,
+                        bold,
+                        italic,
+                        color: b.color,
+                        rotation: b.rotation - f64::from(info.rotation),
+                    }
+                });
                 let mut blocks: Vec<pdfcraft_export::Block> = blocks.collect();
                 for f in &fields {
                     let text = field_text(f);

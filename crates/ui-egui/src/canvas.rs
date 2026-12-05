@@ -16,7 +16,7 @@ use pdfcraft_render::{DestView, DocInfo, LayerOp, LinkTarget, PRINT_TAG, PageTex
 use crate::page_cursor::Layer;
 use crate::page_pointer::PagePointer;
 use crate::theme::{self, Tokens};
-use crate::{SamlutPdfApp, QuickTool, RightPanel, comments, icons, widgets};
+use crate::{QuickTool, RightPanel, SamlutPdfApp, comments, icons, widgets};
 
 mod area;
 pub(crate) mod autoscroll;

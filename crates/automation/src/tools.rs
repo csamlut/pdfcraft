@@ -1298,6 +1298,17 @@ pub fn tools() -> Vec<ToolDef> {
                 }),
                 &["doc", "folder"],
             )),
+        t("doc_export_multipage_tiff", "Export pages as one multi-page TIFF", "Write the chosen pages (default: all, in document order) into a single multi-page TIFF at `path`: LZW-compressed RGB, flattened onto white paper, at a resolution (default 150 dpi). Each page keeps its own size and resolution tags. Where Acrobat has a `com.adobe.acrobat.tiff` converter with conversion-format and colourspace keys, this is the same shape; `doc_export_images { format: tiff }` is the per-page form. Includes unsaved edits, leaves the source alone, writes atomically.")
+            .ro()
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": { "type": "string" },
+                    "dpi": { "type": "number", "minimum": 18, "maximum": 1200 },
+                    "pages": pages("to export (default: all)"),
+                }),
+                &["doc", "path"],
+            )),
         t("accessibility_autotag_preview", "Preview automatic tags", "Propose paragraph and heading tags for visible text blocks on one page. Returns page bounds, tentative roles and reasons. Does not change the PDF or claim accessibility compliance. Images, tables, lists, annotations and existing structure require separate review.")
             .ro()
             .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),

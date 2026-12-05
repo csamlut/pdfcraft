@@ -6,7 +6,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{Queryable, by};
 use pdfcraft_engine::field_table::TableColumn;
-use pdfcraft_ui_egui::{Dialog, SamlutPdfApp, QuickTool};
+use pdfcraft_ui_egui::{Dialog, QuickTool, SamlutPdfApp};
 
 fn harness() -> Harness<'static, SamlutPdfApp> {
     harness_with("form.pdf", include_bytes!("../data/form.pdf").to_vec())

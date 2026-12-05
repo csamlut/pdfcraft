@@ -1,7 +1,7 @@
 //! Measure objects: page-space clicks, live readings and persistent drawing scales.
 #[cfg(not(target_arch = "wasm32"))]
 use crate::file_filter::AddFilterAnyCase as _;
-use crate::{LeftPanel, SamlutPdfApp, QuickTool, canvas::DocView, page_cursor::Layer, theme::Tokens, widgets};
+use crate::{LeftPanel, QuickTool, SamlutPdfApp, canvas::DocView, page_cursor::Layer, theme::Tokens, widgets};
 use egui::{Color32, Pos2, Stroke};
 use pdfcraft_engine::{
     Document, Edit, Style,

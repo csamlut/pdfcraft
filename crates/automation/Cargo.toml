@@ -28,6 +28,7 @@ default = ["mcp"]
 mcp = ["dep:base64"]
 
 [dev-dependencies]
+tiff = "0.11"
 pdfcraft-fonts = { workspace = true }
 png = "0.18"
 flate2.workspace = true

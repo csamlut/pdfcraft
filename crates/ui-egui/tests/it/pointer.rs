@@ -11,7 +11,7 @@ use egui_kittest::kittest::Queryable;
 use pdfcraft_engine::StampKind;
 use pdfcraft_ui_egui::comments::CommentTool;
 use pdfcraft_ui_egui::fill_sign::FillTool;
-use pdfcraft_ui_egui::{Dialog, SamlutPdfApp, QuickTool, UnlockPrompt};
+use pdfcraft_ui_egui::{Dialog, QuickTool, SamlutPdfApp, UnlockPrompt};
 
 use crate::support::input::{coalesced_click, double_click, one_frame, touch_drag, touch_tap};
 

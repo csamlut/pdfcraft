@@ -10493,3 +10493,16 @@ evidence = ["crates/engine/src/clean.rs::clean_removes_markup_and_markers_and_ke
     "crates/engine/src/clean.rs::clean_copy_writes_a_separate_file_and_leaves_the_source_alone",
     "crates/automation/tests/it/automation.rs::doc_clean_copy_preserves_the_source_through_dispatch"]
 notes = "Writes a separate file: every annotation that is not a link or a form field (stamps included, with their pop-ups and replies), every attachment including the nested name tree and the `/AF` references that would keep the same file reachable, and the marker plus `/C` and `/F` on outline items. Page content, text, links, form fields and `/Keywords` stay; links and widgets are the documented exception to \"annotations gone\" because both are annotations themselves. Refuses a destination that is the source file, and refuses a dirty document rather than dropping unsaved edits. Files and `/AF` references are counted apart. A hard link to the source is not detected as the same file."
+
+[[feature]]
+id = "create.export-multipage-tiff"
+title = "Export to a single multi-page TIFF"
+area = "J"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["doc_export_multipage_tiff"]
+evidence = ["crates/engine/src/export.rs::pages_keep_their_order_size_and_content",
+    "crates/automation/tests/it/automation.rs::multipage_tiff_is_one_file_with_the_pages_in_order"]
+notes = "One file, the pages in document order, each keeping its own size and resolution; LZW-compressed RGB on white, written atomically with the source untouched. doc_export_images {format: tiff} stays the per-page form. Acrobat reaches this through a com.adobe.acrobat.tiff converter with Resolution/ConversionFormat/ColorSpace keys: the shape is matched, the defaults (150 dpi, LZW, RGB) are ours and are not a claim about Acrobat's output."

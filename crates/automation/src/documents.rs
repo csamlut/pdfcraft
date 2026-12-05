@@ -327,20 +327,15 @@ impl Automation {
         let source_path = std::path::Path::new(&source);
         let path = self.resolve(a.str("path")?, true)?;
         if Self::same_file(source_path, &path) {
-            return Err(ToolError::InvalidArgs(format!(
-                "{} is the source file: give another path, or the original is overwritten",
-                path.display()
-            )));
+            return Err(ToolError::InvalidArgs(format!("{} is the source file: give another path, or the original is overwritten", path.display())));
         }
         if dirty {
-            return Err(ToolError::InvalidArgs(
-                "the open document has unsaved edits and a clean copy is made from the file; save it first".into(),
-            ));
+            return Err(ToolError::InvalidArgs("the open document has unsaved edits and a clean copy is made from the file; save it first".into()));
         }
         let bytes = crate::read_input(source_path)?;
         let name = source_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "document.pdf".into());
-        let (out, report) = pdfcraft_engine::clean::clean_copy(&name, &std::sync::Arc::new(bytes))
-            .map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
+        let (out, report) =
+            pdfcraft_engine::clean::clean_copy(&name, &std::sync::Arc::new(bytes)).map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
         // The crate's own atomic writer (exclusive staging, synced, renamed into place) rather than
         // an invented `.{stem}.{pid}.tmp`, whose name could collide with a file already there.
         crate::paths::write_atomic(&path, &out)?;
@@ -364,18 +359,18 @@ impl Automation {
     }
 
     /// Whether two paths name the same file, however they are spelled: relative, a different case (on
-/// Windows), or through a link. Both are canonicalised, so a link alias is caught; a *hard* link is
-/// the same file under a different name and is not, which is noted where the tool is described.
-pub(crate) fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
-    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let (a, b) = (real(a), real(b));
-    if a == b {
-        return true;
+    /// Windows), or through a link. Both are canonicalised, so a link alias is caught; a *hard* link is
+    /// the same file under a different name and is not, which is noted where the tool is described.
+    pub(crate) fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+        let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let (a, b) = (real(a), real(b));
+        if a == b {
+            return true;
+        }
+        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
     }
-    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
-}
 
-pub(crate) fn doc_optimize(&mut self, a: &Args) -> Result<Value> {
+    pub(crate) fn doc_optimize(&mut self, a: &Args) -> Result<Value> {
         use pdfcraft_engine::optimize::{Compatibility, Compression, ImageSettings, MonoCompression, Preset};
         const MONO_KEYS: [&str; 4] = ["downsample", "ppi", "above_ppi", "compression"];
         let id = self.doc(a)?.id;
@@ -756,6 +751,68 @@ pub(crate) fn doc_optimize(&mut self, a: &Args) -> Result<Value> {
             }
         };
         self.apply(a, edit)
+    }
+
+    /// Pages as **one** multi-page TIFF, in document order, streamed into a temporary file beside the
+    /// destination and then committed by rename.
+    ///
+    /// The sibling of `doc_export_images { format: tiff }`, which writes one file per page: this is
+    /// the single-file form, and it is what a multi-page TIFF *is*. Pages are drawn and written one
+    /// at a time, so memory holds one page's raster rather than the whole document's.
+    ///
+    /// Three properties the caller relies on: the temporary is **created new** in the destination's
+    /// own directory (so an unrelated `out.tif.tmp` beside it is untouched, and `persist` is a
+    /// same-volume rename that never leaves a half-written destination), a failure anywhere leaves
+    /// the destination exactly as it was and removes only our own temporary, and the destination may
+    /// not be the open document's own file, because a TIFF there would replace the PDF being drawn.
+    pub(crate) fn export_multipage_tiff(&mut self, a: &Args) -> Result<Value> {
+        let doc = self.doc_to_copy(a)?;
+        let source = doc.path.clone();
+        let pages = match a.opt_ints("pages")? {
+            Some(_) => self.pages(a, "pages")?,
+            None => (0..doc.info.pages.len()).collect(),
+        };
+        let path = self.resolve(a.str("path")?, true)?;
+        if let Some(source) = source.as_deref().map(std::path::Path::new) {
+            if Self::same_file(source, &path) {
+                return Err(ToolError::InvalidArgs(format!(
+                    "{} is the open document's own file: give another path, or the PDF itself is replaced",
+                    path.display()
+                )));
+            }
+        }
+        let dpi = a.opt_num("dpi")?.unwrap_or(150.0);
+        let directory =
+            path.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| std::path::PathBuf::from("."), std::path::Path::to_path_buf);
+        let mut temporary = tempfile::Builder::new()
+            .prefix(".samlutpdf-tiff-")
+            .tempfile_in(&directory)
+            .map_err(|e| failed(format!("{}: {e}", directory.display())))?;
+
+        let mut ex = pdfcraft_engine::export::Exporter::new(doc);
+        let mut sizes: Vec<Value> = Vec::with_capacity(pages.len());
+        let written = (|| -> std::result::Result<(), String> {
+            let mut tiff = pdfcraft_engine::export::TiffPages::new(temporary.as_file_mut())?;
+            ex.rasters(&pages, dpi, |_page, width, height, used, rgba| -> std::result::Result<(), String> {
+                tiff.page(width, height, used, &rgba)?;
+                sizes.push(json!([width, height]));
+                Ok(())
+            })?;
+            tiff.finish();
+            Ok(())
+        })();
+        if let Err(e) = written {
+            // `temporary` drops here, taking only its own file.
+            return Err(failed(e));
+        }
+        let bytes = temporary.as_file().metadata().map(|m| m.len()).unwrap_or(0);
+        temporary.persist(&path).map_err(|e| failed(format!("{}: {e}", path.display())))?;
+        Ok(json!({
+            "path": path.to_string_lossy(),
+            "pages": sizes.len(),
+            "sizes": sizes,
+            "bytes": bytes,
+        }))
     }
 
     pub(crate) fn export(&mut self, tool: &str, a: &Args) -> Result<Value> {

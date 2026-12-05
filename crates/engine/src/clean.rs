@@ -93,9 +93,7 @@ impl From<pdfcraft_organize::OrganizeError> for CleanError {
 pub fn clean(doc: &mut Document) -> Result<CleanReport, CleanError> {
     let mut report = CleanReport::default();
     let pages = pdfcraft_organize::page_count(doc)?;
-    let live = |doc: &Document| -> usize {
-        (0..pages).map(|p| pdfcraft_annot::strip::annotation_count(doc, p).unwrap_or(0)).sum()
-    };
+    let live = |doc: &Document| -> usize { (0..pages).map(|p| pdfcraft_annot::strip::annotation_count(doc, p).unwrap_or(0)).sum() };
     let before = live(doc);
     let strip = pdfcraft_annot::strip_annotations(doc, &pdfcraft_annot::CLEAN_COPY_KEPT)?;
     // `removed` counts what is gone, not only what was deleted outright: a stamp takes its pop-up
@@ -175,11 +173,7 @@ fn remove_attachments(doc: &mut Document) -> Result<(usize, usize), CleanError> 
         }
         let resolved = doc.resolve(node);
         let Some(d) = resolved.as_dict() else { return 0 };
-        let mut out = d
-            .get(b"Names")
-            .cloned()
-            .map(|n| doc.resolve(&n).as_array().map_or(0, |a| a.len() / 2))
-            .unwrap_or(0);
+        let mut out = d.get(b"Names").cloned().map(|n| doc.resolve(&n).as_array().map_or(0, |a| a.len() / 2)).unwrap_or(0);
         if let Some(kids) = d.get(b"Kids").cloned() {
             for kid in doc.resolve(&kids).as_array().cloned().unwrap_or_default() {
                 out += count(doc, &kid, seen, depth + 1);
@@ -287,7 +281,10 @@ mod tests {
         o.push((6, "<< /Type /Annot /Subtype /Stamp /Rect [10 20 90 60] /Subj (Status:Reviewed) /P 3 0 R /Popup 8 0 R /AP << /N 15 0 R >> >>"));
         o.push((7, "<< /Type /Annot /Subtype /Text /Rect [12 62 30 80] /Contents (SENTINEL-REPLY) /IRT 6 0 R /P 3 0 R >>"));
         o.push((8, "<< /Type /Annot /Subtype /Popup /Rect [92 20 220 80] /Parent 6 0 R /Open true >>"));
-        o.push((9, "<< /Type /Annot /Subtype /Link /Rect [20 20 120 40] /Border [0 0 0] /A << /S /URI /URI (https://example.invalid/sentinel) >> >>"));
+        o.push((
+            9,
+            "<< /Type /Annot /Subtype /Link /Rect [20 20 120 40] /Border [0 0 0] /A << /S /URI /URI (https://example.invalid/sentinel) >> >>",
+        ));
         o.push((10, "<< /Type /Outlines /First 11 0 R /Count 2 >>"));
         o.push((11, "<< /Title (SENTINEL-CHAPTER) /Parent 10 0 R /Dest [3 0 R /Fit] /First 12 0 R /PDFlyerStatus true /C [0 0 1] /F 2 >>"));
         o.push((12, "<< /Title (SENTINEL-SECTION) /Parent 11 0 R /Dest [4 0 R /Fit] /PDFlyerStatus true /C [1 0 0] >>"));
@@ -341,9 +338,7 @@ mod tests {
     /// `/Annots` offsets are 0-based at this layer, as the layer's other functions take them.
     fn annots(doc: &mut Document, page: usize) -> Vec<Vec<u8>> {
         let count = pdfcraft_annot::strip::annotation_count(doc, page).unwrap();
-        (0..count)
-            .map(|i| pdfcraft_annot::annotation_subtype(doc, page, i).unwrap().unwrap_or_default())
-            .collect()
+        (0..count).map(|i| pdfcraft_annot::annotation_subtype(doc, page, i).unwrap().unwrap_or_default()).collect()
     }
 
     #[test]
@@ -351,11 +346,7 @@ mod tests {
         let mut doc = open();
         // Page 2 is rotated 90°: a stamp placed there must still come out as a real `/Stamp`
         // annotation with an appearance stream, whatever the rotation does to the numbers.
-        let shape = pdfcraft_annot::Shape::Stamp {
-            rect: [40.0, 40.0, 120.0, 90.0],
-            stamp: pdfcraft_annot::StampKind::Approved,
-            by: None,
-        };
+        let shape = pdfcraft_annot::Shape::Stamp { rect: [40.0, 40.0, 120.0, 90.0], stamp: pdfcraft_annot::StampKind::Approved, by: None };
         let style = pdfcraft_annot::Style::default_for(&shape);
         apply(
             &mut doc,
@@ -368,10 +359,7 @@ mod tests {
             }),
         );
         let index = annots(&mut doc, 1).len() - 1;
-        apply(
-            &mut doc,
-            &crate::Edit::SetAnnotationInfo { page: 1, index, author: None, subject: Some("Status:Reviewed".into()), icon: None },
-        );
+        apply(&mut doc, &crate::Edit::SetAnnotationInfo { page: 1, index, author: None, subject: Some("Status:Reviewed".into()), icon: None });
 
         assert_eq!(pdfcraft_annot::annotation_subtype(&mut doc, 1, index).unwrap().as_deref(), Some(&b"Stamp"[..]));
         assert!(pdfcraft_annot::annotation_has_appearance(&mut doc, 1, index).unwrap(), "a stamp needs its /AP /N");
@@ -437,10 +425,7 @@ mod tests {
         assert!(saved.len() > 100);
         assert!(!doc.get(catalog).as_dict().is_some_and(|d| d.contains(b"AF")), "the /AF reference is gone, so nothing keeps the file reachable");
         let names = doc.get(catalog).as_dict().and_then(|d| d.reference(b"Names")).unwrap();
-        assert!(
-            !doc.get(names).as_dict().is_some_and(|d| d.contains(b"EmbeddedFiles")),
-            "the EmbeddedFiles tree is detached"
-        );
+        assert!(!doc.get(names).as_dict().is_some_and(|d| d.contains(b"EmbeddedFiles")), "the EmbeddedFiles tree is detached");
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{SamlutPdfApp, QuickTool};
+use pdfcraft_ui_egui::{QuickTool, SamlutPdfApp};
 
 /// Two tabs, a.pdf (0) and b.pdf (1), with Snapshot chosen and the system clipboard left alone.
 fn harness() -> Harness<'static, SamlutPdfApp> {

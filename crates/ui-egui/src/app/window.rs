@@ -1,4 +1,4 @@
-use super::{SamlutPdfApp, QuickTool};
+use super::{QuickTool, SamlutPdfApp};
 
 impl SamlutPdfApp {
     /// Whether the app draws the window's title bar, buttons and resize edges: the desktop leaves

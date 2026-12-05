@@ -4,7 +4,7 @@
 use egui::{Pos2, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{SamlutPdfApp, QuickTool};
+use pdfcraft_ui_egui::{QuickTool, SamlutPdfApp};
 
 use crate::gpu;
 
@@ -275,7 +275,8 @@ fn a_picture_on_the_clipboard_is_pasted_onto_the_page() {
     // Three frames between modifier releases represent a short real key gesture.
     let mut h = harness_with_step_dt(1.0 / 60.0);
     let v = |pressed, modifiers| egui::Event::Key { key: egui::Key::V, physical_key: None, pressed, repeat: false, modifiers };
-    let images = |h: &Harness<'static, SamlutPdfApp>| added(h).iter().filter(|a| matches!(a.content, pdfcraft_engine::AddedContent::Image(_))).count();
+    let images =
+        |h: &Harness<'static, SamlutPdfApp>| added(h).iter().filter(|a| matches!(a.content, pdfcraft_engine::AddedContent::Image(_))).count();
     // Text on the clipboard: egui gets a Paste event instead of the press; nothing lands on the page.
     h.state_mut().clipboard_override = Some(Clip::Text("hello".into()));
     h.event(egui::Event::Paste("hello".into()));

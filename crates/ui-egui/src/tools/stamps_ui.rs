@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::canvas::{DocView, PageToolContext};
 use crate::page_cursor::Layer;
 use crate::theme::{self, Tokens};
-use crate::{Dialog, SamlutPdfApp, QuickTool, widgets};
+use crate::{Dialog, QuickTool, SamlutPdfApp, widgets};
 
 /// Stamp files larger than this aren't kept in the library (it lives in the app's settings).
 pub const MAX_STAMP_BYTES: usize = 4 << 20;

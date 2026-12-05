@@ -2,7 +2,7 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{SamlutPdfApp, QuickTool};
+use pdfcraft_ui_egui::{QuickTool, SamlutPdfApp};
 
 #[test]
 fn choosing_and_placing_stamps() {

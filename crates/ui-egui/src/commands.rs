@@ -8,7 +8,7 @@ use pdfcraft_engine::Edit;
 use pdfcraft_engine::commands::{self, COMMANDS, CommandSpec, Shortcut};
 
 use crate::{
-    Dialog, Mode, SamlutPdfApp, PropsTab, RightPanel, SaveTarget,
+    Dialog, Mode, PropsTab, RightPanel, SamlutPdfApp, SaveTarget,
     theme::{ThemeKind, ThemePreference},
 };
 

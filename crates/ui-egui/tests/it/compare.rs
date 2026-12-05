@@ -4,7 +4,7 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use pdfcraft_engine::Session;
-use pdfcraft_ui_egui::{SamlutPdfApp, RightPanel};
+use pdfcraft_ui_egui::{RightPanel, SamlutPdfApp};
 
 #[test]
 fn compare_two_versions() {

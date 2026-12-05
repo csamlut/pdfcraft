@@ -1,6 +1,6 @@
 use super::files::{CombineFile, CombineView, Lock, RowAction};
 use super::table::{TableEvents, table};
-use super::{Align, BTreeSet, CornerRadius, ERROR, Layout, Modifiers, SamlutPdfApp, Rect, Stroke, Tokens, icons, theme, vec2, widgets};
+use super::{Align, BTreeSet, CornerRadius, ERROR, Layout, Modifiers, Rect, SamlutPdfApp, Stroke, Tokens, icons, theme, vec2, widgets};
 
 /// The Combine files page.
 pub(crate) fn page(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {

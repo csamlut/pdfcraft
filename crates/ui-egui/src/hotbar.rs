@@ -4,7 +4,7 @@ use pdfcraft_engine::Edit;
 use pdfcraft_engine::commands::{COMMANDS, command};
 use serde::{Deserialize, Serialize};
 
-use crate::{SamlutPdfApp, QuickTool, comments, icons, theme, theme::Tokens};
+use crate::{QuickTool, SamlutPdfApp, comments, icons, theme, theme::Tokens};
 
 /// Persistent state and UI state for the customizable document hotbar.
 #[derive(Clone, Debug, Serialize, Deserialize)]

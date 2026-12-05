@@ -5,7 +5,7 @@ use crate::support;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::{LinkOrigin, SamlutPdfApp, PendingLink};
+use pdfcraft_ui_egui::{LinkOrigin, PendingLink, SamlutPdfApp};
 
 use crate::gpu;
 

@@ -4,7 +4,7 @@
 use egui_kittest::Harness;
 use pdfcraft_engine::print::spool::Printer;
 use pdfcraft_engine::print::{PAPERS, SizeMode};
-use pdfcraft_ui_egui::{SamlutPdfApp, PrinterSetup};
+use pdfcraft_ui_egui::{PrinterSetup, SamlutPdfApp};
 use std::sync::{Arc, Mutex};
 
 fn harness() -> Harness<'static, SamlutPdfApp> {
