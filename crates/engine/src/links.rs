@@ -4,14 +4,17 @@
 use icu_properties::props::Script;
 use std::path::{Path, PathBuf};
 
-/// The app's name in ArtCraft URLs (`getartcraft.com/apps/{APP}`, `github.com/storytold/{APP}`).
+/// The app's name in the fork's URLs (`github.com/csamlut/{APP}`), and the stem its releases use.
 pub const APP: &str = "pdfcraft";
 
-pub const WEBSITE: &str = "https://getartcraft.com";
-pub const APP_PAGE: &str = "https://getartcraft.com/apps/pdfcraft";
-/// This fork's own repository. The app is built from here, and its releases live here too
-/// (`UPDATE_APP.repo`), so "source" and "updates" agree.
+/// The fork's own repository. The app page, the website and the source all live here now rather than
+/// on ArtCraft's site; ArtCraft's repository, its fonts and its contributors stay credited where they
+/// are actually used.
 pub const GITHUB: &str = "https://github.com/csamlut/pdfcraft";
+/// Where this app is published: releases, notes and downloads.
+pub const APP_PAGE: &str = "https://github.com/csamlut/pdfcraft/releases";
+/// The "website" entry: the repository, which is the fork's public home.
+pub const WEBSITE: &str = "https://github.com/csamlut/pdfcraft";
 
 /// A link and the registry command that opens it.
 #[derive(Clone, Copy, Debug)]
@@ -25,9 +28,9 @@ pub struct Link {
 
 /// In the order they are shown. The app's own page comes first; no Discord server is offered.
 pub const LINKS: &[Link] = &[
-    Link { command: "help.app_page", label: "Samlut PDF web page", url: APP_PAGE, icon: "globe" },
+    Link { command: "help.app_page", label: "Samlut PDF releases", url: APP_PAGE, icon: "globe" },
     Link { command: "help.github", label: "Samlut PDF on GitHub", url: GITHUB, icon: "code-xml" },
-    Link { command: "help.website", label: "ArtCraft website", url: WEBSITE, icon: "external-link" },
+    Link { command: "help.website", label: "Samlut PDF repository", url: WEBSITE, icon: "external-link" },
 ];
 
 pub fn for_command(id: &str) -> Option<&'static Link> {

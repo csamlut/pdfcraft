@@ -94,7 +94,7 @@ samlutpdf-cli run    --script steps.json [--root DIR] [--report]
     "\
 samlutpdf-cli ui     --control FILE <method> [key=value …] [--out shot.png]
                                                            drive a running app started with --control FILE
-help and feedback: https://getartcraft.com/apps/pdfcraft"
+help and feedback: https://github.com/csamlut/pdfcraft"
 );
 
 fn main() -> ExitCode {

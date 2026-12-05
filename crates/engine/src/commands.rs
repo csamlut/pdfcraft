@@ -430,7 +430,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("help.shortcuts", "Keyboard shortcuts", HELP, None, Nothing, "circle-help"),
     c("help.app_page", "Samlut PDF web page", HELP, None, Nothing, "globe"),
     c("help.github", "Samlut PDF on GitHub", HELP, None, Nothing, "code-xml"),
-    c("help.website", "ArtCraft website", HELP, None, Nothing, "external-link"),
+    c("help.website", "Samlut PDF repository", HELP, None, Nothing, "external-link"),
     c("help.check_updates", "Check for updates…", HELP, None, Nothing, "cloud"),
     c("help.about", "About Samlut PDF", HELP, None, Nothing, "info"),
 ];
