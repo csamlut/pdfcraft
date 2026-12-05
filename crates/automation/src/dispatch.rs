@@ -169,7 +169,43 @@ impl Automation {
             }
             "page_insert_blank" => self.insert_blank(&a)?,
             "page_insert_file" => self.insert_file(&a)?,
-            "page_extract" => self.page_extract(&a)?,
+            "page_insert_target_sheet" => {
+                // The recovered dialog and the sibling's own model, which refuses "more than one page
+                // per template": a target sheet is ONE page, placed *above* the chosen page. Both
+                // vendor templates are a single 612x792 page, so `mode` names which kind of sheet the
+                // caller means rather than changing how many pages go in. A template of several pages
+                // is refused with the generic route named.
+                let path = self.resolve(a.str("path")?, false)?;
+                let at = self.page(&a)?;
+                match a.opt_str("mode")?.unwrap_or("single") {
+                    "single" | "multi" => {}
+                    other => {
+                        return Err(ToolError::InvalidArgs(format!("mode must be \"single\" or \"multi\", not {other:?}")));
+                    }
+                }
+                let bytes = read_input(&path)?;
+                let template = pdfcraft_cos::Document::open_with_password(Arc::new(bytes.clone()), None)
+                    .map_err(|e| ToolError::InvalidArgs(format!("{}: {e}", path.display())))?;
+                let template_pages = pdfcraft_organize::page_count(&template).map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
+                if template_pages != 1 {
+                    return Err(ToolError::InvalidArgs(format!(
+                        "{} has {template_pages} pages: a target sheet is one page (page_insert_file takes a template of several)",
+                        path.display()
+                    )));
+                }
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.apply(
+                    &a,
+                    Edit::InsertPagesFrom {
+                        name,
+                        bytes: Arc::new(bytes),
+                        pages: None,
+                        at,
+                        field_conflicts: pdfcraft_organize::FieldConflicts::Rename,
+                    },
+                )?;
+                json!({ "path": path.to_string_lossy(), "above": at + 1, "pages": 1 })
+            }
             "doc_combine" => self.doc_combine(&a)?,
             "doc_create_multiple" => self.doc_create_multiple(&a)?,
             "doc_split" => self.doc_split(&a)?,

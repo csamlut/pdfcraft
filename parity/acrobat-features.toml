@@ -10555,3 +10555,15 @@ tools = ["page_insert_file"]
 evidence = ["crates/organize/src/import/carry.rs::an_action_target_is_the_mapped_page_and_dest_is_not_duplicated",
     "crates/automation/tests/it/automation.rs::merging_an_inserted_pdf_combines_parent_level_bookmarks_only"]
 notes = "The recovered Merge PDF page(s) based on parent level bookmarks mode, opt-in as page_insert_file {bookmarks: merge_parent_level} so single never moves. Nodes are RELINKED, never re-imported, so an item keeps what the model does not name; the carried node is found by object, not title; duplicate titles on either side and a self-import are refused before mutation; a local GoTo's /D is mapped to the imported page and the whole action (Next chains and arrays included) is kept, with an unmappable local chain action omitted rather than generic-copied. NESTING A MATCHED PARENT UNDER THE DESTINATION PARENT IS A LABELLED MODEL VARIANT, not vendor parity: the help says only combined under the same parents. Malformed recovery is unchanged; real depth/budget overflow is an error. The GUI cannot choose the mode yet."
+
+[[feature]]
+id = "organize.insert-target-sheet"
+title = "Insert a target sheet above a page, from an explicit template"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = ["page.insert_target_sheet"]
+tools = ["page_insert_target_sheet"]
+evidence = ["crates/automation/tests/it/automation.rs::a_target_sheet_goes_above_the_chosen_page_and_repaginates"]
+notes = "The recovered Insert Target Sheets, with the caller supplying the template path (nothing bundled). One page goes ABOVE the chosen page - the help says the sheet displays above the selected page number - and the insert repaginates, which the test shows through a bookmark following its page and through page sizes proving the position. Both vendor templates are a single 612x792 page, so mode names the kind rather than a page count: a template of several pages is refused, as the sibling model refuses it, with page_insert_file named as the generic route. Metadata, one-step undo and the untouched template file are asserted; refusals cover a missing template, a bad mode, an out-of-range page and a multi-page template. Whether Scan reads the sheet afterwards is not claimed."

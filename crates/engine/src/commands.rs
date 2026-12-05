@@ -420,6 +420,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("page.insert", "Insert pages from file…", PAGES, None, Assembly, "file-input"),
     /// The same workflow, choosing the merge mode: see `page.insert_merge`.
     c("page.insert_merge", "Insert pages from file, merging bookmarks…", PAGES, None, Assembly, "file-plus"),
+    /// Insert a one-page template above a page: see `page_insert_target_sheet`.
+    c("page.insert_target_sheet", "Insert target sheet…", PAGES, None, Assembly, "file-plus"),
     c("page.replace", "Replace pages…", PAGES, None, Assembly, "replace"),
     c("page.extract", "Extract pages…", PAGES, None, PageExtraction, "file-output"),
     c("page.split", "Split document…", PAGES, None, PageExtraction, "scissors"),

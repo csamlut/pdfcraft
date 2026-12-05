@@ -357,6 +357,17 @@ pub fn tools() -> Vec<ToolDef> {
                 }),
                 &["doc", "path", "at"],
             )),
+        t("page_insert_target_sheet", "Insert a target sheet", "Insert a one-page template **above** page `page`, so the template's page becomes it — the recovered Insert Target Sheets, whose sheet \"displays above the selected page number\" and whose document is \"repaginated\" afterwards. Both vendor templates are a single 612x792 page, so `mode: single|multi` names the kind of sheet the caller means; a template of several pages is refused, with `page_insert_file` as the generic route. Undoable; the template file is never modified. Whether Scan reads the sheet afterwards is not claimed.")
+            .cmd("page.insert_target_sheet")
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": { "type": "string", "description": "The template PDF." },
+                    "page": { "type": "integer", "minimum": 1, "description": "The page the sheet goes above, 1-based." },
+                    "mode": { "type": "string", "enum": ["single", "multi"], "description": "single (default) inserts the template's first page; multi inserts all of it." },
+                }),
+                &["doc", "path", "page"],
+            )),
         t("page_extract", "Extract pages", "Copy pages into a new PDF (links, bookmarks, fields and layers that belong to them come along). separate: true writes each page as its own file into out_dir; delete: true removes the pages from this document afterwards (undoable).")
             .cmd("page.extract")
             .with(schema(

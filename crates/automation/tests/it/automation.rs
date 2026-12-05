@@ -10538,6 +10538,54 @@ fn titles_of_tops(nodes: &[Value]) -> Vec<String> {
     nodes.iter().map(|n| n["title"].as_str().unwrap_or_default().to_string()).collect()
 }
 
+/// The recovered Insert Target Sheets, with an explicit template path: the sheet goes **above** the
+/// chosen page, the document is repaginated, and nothing else moves. Nothing is bundled, so the
+/// template is just a PDF the caller keeps; whether Scan reads the sheet is not claimed.
+#[test]
+fn a_target_sheet_goes_above_the_chosen_page_and_repaginates() {
+    let dir = workdir("target-sheet");
+    let mut a = auto(&dir);
+    // A template with a distinctive size, and a two-page document with a bookmark on its second page.
+    let template = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 1, "width": 100, "height": 100 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": template, "path": "sheet.pdf" }));
+    let sheet_bytes = std::fs::read(dir.join("sheet.pdf")).unwrap();
+    let fresh = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 200, "height": 300 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": fresh, "path": "target.pdf" }));
+    let doc = ok(&mut a, "doc_open", json!({ "path": "target.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "bookmark_import", json!({ "doc": doc, "bookmarks": [ { "title": "Second", "page": 2 } ] }));
+    ok(&mut a, "doc_set_info", json!({ "doc": doc, "key": "Keywords", "value": "keep-me" }));
+
+    let out = ok(&mut a, "page_insert_target_sheet", json!({ "doc": doc, "path": "sheet.pdf", "page": 2 }));
+    assert_eq!(out["pages"], json!(1));
+    let info = ok(&mut a, "doc_info", json!({ "doc": doc }));
+    let sizes: Vec<(f64, f64)> =
+        info["pages"].as_array().unwrap().iter().map(|p| (p["width"].as_f64().unwrap(), p["height"].as_f64().unwrap())).collect();
+    assert_eq!(sizes, vec![(200.0, 300.0), (100.0, 100.0), (200.0, 300.0)], "above page 2, not after it");
+    assert!(info.to_string().contains("keep-me"), "the document's own metadata survives: {info}");
+    // Repaginated: the bookmark follows the page it was on, now the third.
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    assert_eq!(exported["bookmarks"][0]["page"], json!(3), "the bookmark followed its page");
+
+    // One undo, and the template is never written.
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    assert_eq!(ok(&mut a, "doc_info", json!({ "doc": doc }))["pages"].as_array().unwrap().len(), 2, "one undo");
+    assert_eq!(std::fs::read(dir.join("sheet.pdf")).unwrap(), sheet_bytes, "the template is untouched");
+
+    // Multi inserts the whole template; the refusals name what is wrong.
+    ok(&mut a, "page_insert_target_sheet", json!({ "doc": doc, "path": "sheet.pdf", "page": 1, "mode": "multi" }));
+    assert_eq!(ok(&mut a, "doc_info", json!({ "doc": doc }))["pages"].as_array().unwrap().len(), 3, "multi inserts all of it");
+    let err = a.call("page_insert_target_sheet", &json!({ "doc": doc, "path": "sheet.pdf", "page": 1, "mode": "two" })).unwrap_err();
+    assert!(err.to_string().contains("single"), "{err}");
+    // A template of several pages is refused, as the sibling model refuses it, with the generic route named.
+    let wide = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 100, "height": 100 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": wide, "path": "wide.pdf" }));
+    let err = a.call("page_insert_target_sheet", &json!({ "doc": doc, "path": "wide.pdf", "page": 1 })).unwrap_err();
+    assert!(err.to_string().contains("one page"), "{err}");
+    assert!(err.to_string().contains("page_insert_file"), "the generic route is named: {err}");
+    assert!(a.call("page_insert_target_sheet", &json!({ "doc": doc, "path": "missing.pdf", "page": 1 })).is_err());
+    assert!(a.call("page_insert_target_sheet", &json!({ "doc": doc, "path": "sheet.pdf", "page": 9 })).is_err());
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};
