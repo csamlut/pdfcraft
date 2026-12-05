@@ -104,12 +104,124 @@ pub(super) struct OutlineNode {
     title: Option<Object>,
     colour: Option<Object>,
     flags: Option<Object>,
+    /// The item`s own destination. Written only when there is no action: `/A` and `/Dest` are
+    /// alternative target representations, and emitting both is wrong.
     dest: Option<Object>,
+    /// The item`s action, whole: a GoTo with its destination **mapped to the imported page**, plus
+    /// `/Next` and every other field. Kept rather than normalised away, which lost the rest of it.
+    action: Option<Object>,
     open: bool,
     /// Every other key the source item carried — a recovered sentinel, a non-GoTo action, `/SE`, or
     /// anything else this model does not name — copied so the carry cannot silently drop it.
     extra: Vec<(Vec<u8>, Object)>,
     children: Vec<OutlineNode>,
+}
+
+/// An item`s `/A`, rebuilt for the destination. A **local GoTo** has its `/D` mapped, so the target is
+/// the imported page rather than an orphan copy of a source one; a remote `GoToR` keeps its `/D` (a
+/// name, string or page number of the *other* document, which mapping would corrupt) and every other
+/// field is copied. A `/Next` chain is followed the same way, so a chained GoTo is remapped too.
+///
+/// Refused rather than guessed: a chain deeper than 16, and a chain that loops. A local GoTo whose page
+/// was not imported is *not* a refusal: the item loses its target, as an unmappable `/Dest` does, and
+/// [`kept_bookmarks`] drops it from a page subset.
+fn action_of(m: &mut Copier<'_>, dst: &mut Document, item: &Dict) -> Result<Option<Object>, OrganizeError> {
+    let mut chain = HashSet::new();
+    action_value(m, dst, item.get(b"A"), &mut chain, 0)
+}
+
+/// The body of [`action_of`]: one action, then its `/Next` (which may be one action or an array of
+/// them). `chain` is the *path* down the chain — a ref is released on the way out — so a shared, valid
+/// action reached twice is not mistaken for a loop.
+///
+/// A parent whose own target was omitted keeps its children: [`action_of`] returns `None`, the item is
+/// written without a target, and [`kept_bookmarks`] prunes it only if nothing under it stays.
+fn action_value(
+    m: &mut Copier<'_>,
+    dst: &mut Document,
+    action: Option<&Object>,
+    chain: &mut HashSet<ObjRef>,
+    depth: u8,
+) -> Result<Option<Object>, OrganizeError> {
+    let Some(action) = action else { return Ok(None) };
+    if depth > 16 {
+        return Err(OrganizeError::Invalid("an action /Next chain is deeper than 16".into()));
+    }
+    if let Object::Ref(r) = action {
+        if !chain.insert(*r) {
+            return Err(OrganizeError::Invalid("an action /Next chain loops".into()));
+        }
+    }
+    let result = build_action(m, dst, action, chain, depth);
+    if let Object::Ref(r) = action {
+        chain.remove(r);
+    }
+    result
+}
+
+/// Whether a value is an action at all — an action dictionary (`/S`) or an array of them — as opposed
+/// to a plain value that a generic copy handles safely.
+fn action_shaped(m: &Copier<'_>, value: &Object) -> bool {
+    match &*m.src.resolve(value) {
+        Object::Array(_) => true,
+        Object::Dict(d) => d.get(b"S").is_some(),
+        _ => false,
+    }
+}
+
+/// [`action_value`] without the path bookkeeping: an array of actions, or one action dictionary.
+fn build_action(
+    m: &mut Copier<'_>,
+    dst: &mut Document,
+    action: &Object,
+    chain: &mut HashSet<ObjRef>,
+    depth: u8,
+) -> Result<Option<Object>, OrganizeError> {
+    let resolved = m.src.resolve(action);
+    // A chain's `/Next` may be written as an array of actions; generic-copying it would leave the
+    // GoTo page references inside as orphan copies.
+    if let Object::Array(items) = &*resolved {
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            match action_value(m, dst, Some(item), chain, depth + 1)? {
+                Some(action) => out.push(action),
+                // An action with no page left to map is *omitted*, never copied: a copy would keep a
+                // reference into the source document.
+                None if action_shaped(m, item) => {}
+                None => out.push(m.copy_value(dst, item, None)?),
+            }
+        }
+        return Ok(Some(Object::Array(out)));
+    }
+    let Some(dict) = resolved.as_dict() else { return Ok(None) };
+    let is_goto = dict.get(b"S").map(|s| m.src.resolve(s)).as_deref().and_then(Object::as_name) == Some(b"GoTo");
+    let mut out = Dict::new();
+    for (key, value) in dict.iter() {
+        if key == b"D".as_slice() && is_goto {
+            match m.map_dest(value) {
+                Some(mapped) => {
+                    out.set(key.to_vec(), mapped);
+                    continue;
+                }
+                // The page was not imported: this item ends up with no target, exactly as an
+                // unmappable `/Dest` does, and `kept_bookmarks` drops it from a page subset.
+                None => return Ok(None),
+            }
+        }
+        if key == b"Next".as_slice() {
+            match action_value(m, dst, Some(value), chain, depth + 1)? {
+                Some(next) => {
+                    out.set(key.to_vec(), next);
+                    continue;
+                }
+                // An action with no page left to map: omitted rather than generic-copied.
+                None if action_shaped(m, value) => continue,
+                None => {}
+            }
+        }
+        out.set(key.to_vec(), m.copy_value(dst, value, None)?);
+    }
+    Ok(Some(Object::Dict(out)))
 }
 
 /// The keys of a source item that [`write_outline_level`] does not write from the model itself.
@@ -119,16 +231,10 @@ pub(super) struct OutlineNode {
 /// action or a structure element would quietly disappear. Values are copied as they stand, which is
 /// right for a plain value; a reference into the source is not re-mapped, and that is labelled.
 fn source_extra(m: &mut Copier<'_>, dst: &mut Document, item: &Dict) -> Result<Vec<(Vec<u8>, Object)>, OrganizeError> {
+    // `/A` is written from the model now (`action_of`), so it is not an extra either — which also
+    // retires the old "normalise the whole GoTo away" handling.
     const WRITTEN: [&[u8]; 11] = [b"Title", b"Parent", b"Prev", b"Next", b"First", b"Last", b"Count", b"C", b"F", b"Dest", b"A"];
-    // A GoTo action is normalised away: its destination was mapped into `/Dest` above, so keeping the
-    // original action would leave a second, source-page reference beside the mapped one.
-    let goto = item.get(b"A").is_some_and(|a| {
-        m.src.resolve(a).as_dict().and_then(|a| a.get(b"S").map(|s| m.src.resolve(s))).as_deref().and_then(Object::as_name) == Some(b"GoTo")
-    });
-    item.iter()
-        .filter(|(k, _)| !WRITTEN.iter().any(|w| w == k) || (*k == b"A".as_slice() && !goto))
-        .map(|(k, v)| m.copy_value(dst, v, None).map(|copied| (k.to_vec(), copied)))
-        .collect()
+    item.iter().filter(|(k, _)| !WRITTEN.iter().any(|w| w == k)).map(|(k, v)| m.copy_value(dst, v, None).map(|copied| (k.to_vec(), copied))).collect()
 }
 
 /// The bookmarks of `src`, with destinations mapped through `pages` (source page to copied page). They
@@ -155,14 +261,16 @@ pub(super) fn source_outline(dst: &mut Document, src: &Document, pages: HashMap<
     Ok(if whole { outline } else { kept_bookmarks(outline) })
 }
 
-/// `nodes` without the bookmarks whose page was not copied (no destination left), unless a bookmark
-/// under them stays. [`outline_level`] already bounds the depth.
+/// `nodes` without the bookmarks whose page was not copied (no target left), unless a bookmark under
+/// them stays. A target is either a plain `/Dest` **or** an action: since the carry writes `/A` for a
+/// bookmark that has one, testing `dest` alone would prune every action-bearing bookmark.
+/// [`outline_level`] already bounds the depth.
 pub(super) fn kept_bookmarks(nodes: Vec<OutlineNode>) -> Vec<OutlineNode> {
     nodes
         .into_iter()
         .filter_map(|mut n| {
             n.children = kept_bookmarks(n.children);
-            (n.dest.is_some() || !n.children.is_empty()).then_some(n)
+            (n.dest.is_some() || n.action.is_some() || !n.children.is_empty()).then_some(n)
         })
         .collect()
 }
@@ -211,17 +319,20 @@ fn outline_level(
         let title = item.get(b"Title").map(|t| m.src.resolve(t).as_ref().clone());
         let colour = item.get(b"C").map(|v| m.src.resolve(v).as_ref().clone());
         let flags = item.get(b"F").map(|v| m.src.resolve(v).as_ref().clone());
-        let target = item.get(b"Dest").cloned().or_else(|| {
-            let a = m.src.resolve(item.get(b"A")?);
-            let a = a.as_dict()?;
-            let is_goto = a.get(b"S").map(|s| m.src.resolve(s)).as_deref().and_then(Object::as_name) == Some(b"GoTo");
-            is_goto.then(|| a.get(b"D").cloned()).flatten()
-        });
-        let dest = target.and_then(|t| m.map_dest(&t));
+        // A `null` value is effectively absent (PDF spliced-out key): treat it as missing, so a
+        // valid action still supplies the destination instead of leaving the item dangling.
+        // An action is the item`s own target representation when it has one; a `null` /Dest is
+        // effectively absent, so it never masks the action.
+        let action = action_of(m, dst, &item)?;
+        let dest = if action.is_some() {
+            None
+        } else {
+            item.get(b"Dest").filter(|d| !matches!(m.src.resolve(d).as_ref(), Object::Null)).and_then(|t| m.map_dest(t))
+        };
         let open = item.get(b"Count").and_then(|c| m.src.resolve(c).as_int()).is_some_and(|c| c > 0);
         chain.insert(r);
         let children = outline_level(m, dst, item.reference(b"First"), depth + 1, budget, chain, truncated)?;
-        made.push(OutlineNode { title, colour, flags, dest, extra: source_extra(m, dst, &item)?, open, children });
+        made.push(OutlineNode { title, colour, flags, dest, action, extra: source_extra(m, dst, &item)?, open, children });
     }
     Ok(made)
 }
@@ -247,7 +358,9 @@ pub(super) fn write_outline_level(
         if let Some(f) = &node.flags {
             d.set(b"F".to_vec(), f.clone());
         }
-        if let Some(dest) = &node.dest {
+        if let Some(action) = &node.action {
+            d.set(b"A".to_vec(), action.clone());
+        } else if let Some(dest) = &node.dest {
             d.set(b"Dest".to_vec(), dest.clone());
         }
         // Whatever else the source item had, so a sentinel or an action survives the carry.
@@ -352,6 +465,32 @@ mod tests {
     }
 
     #[test]
+    fn an_action_target_is_the_mapped_page_and_dest_is_not_duplicated() {
+        let src = build(&[
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>",
+            // A `null` /Dest is effectively absent, so the action supplies the target — and it carries
+            // a /Next chain, which normalising the action away used to lose.
+            "<< /Title (WithAction) /Parent 4 0 R /Next 6 0 R /Dest null /A << /S /GoTo /D [3 0 R /Fit] /Next 7 0 R >> >>",
+            "<< /Title (PlainDest) /Parent 4 0 R /Dest [3 0 R /FitH 10] >>",
+            "<< /S /URI /URI (https://example.invalid/) >>",
+        ]);
+        // A destination document with a page of its own, so the mapping target really is in a page tree.
+        let mut dst = build(&["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R >>"]);
+        let page_in_dst = ObjRef::new(3, 0);
+        let nodes = source_outline(&mut dst, &src, HashMap::from([(ObjRef::new(3, 0), page_in_dst)])).unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert!(nodes[0].dest.is_none(), "an action-bearing item must not also carry /Dest");
+        let action = nodes[0].action.as_ref().and_then(Object::as_dict).expect("the action is kept");
+        let target = action.get(b"D").and_then(Object::as_array).and_then(|d| d.first().cloned());
+        assert_eq!(target.as_ref().and_then(Object::as_ref), Some(page_in_dst), "the action's own destination is the mapped page");
+        assert!(action.get(b"Next").is_some(), "and the rest of the action, /Next included, survives");
+        assert!(nodes[1].action.is_none() && nodes[1].dest.is_some(), "a plain destination stays /Dest");
+    }
+
+    #[test]
     fn source_outline_resolves_indirect_goto_action_type_and_count() {
         let src = build(&[
             "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
@@ -366,7 +505,7 @@ mod tests {
         let mut dst = build(&["<< /Type /Catalog >>"]);
         let nodes = source_outline(&mut dst, &src, HashMap::from([(ObjRef::new(3, 0), ObjRef::new(3, 0))])).unwrap();
         assert_eq!(nodes.len(), 1);
-        assert!(nodes[0].dest.is_some());
+        assert!(nodes[0].action.is_some() && nodes[0].dest.is_none());
         assert!(nodes[0].open);
     }
 }

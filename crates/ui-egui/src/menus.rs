@@ -181,6 +181,7 @@ const PAGES: &[&str] = &[
     SEP,
     "page.insert_blank",
     "page.insert",
+    "page.insert_merge",
     "page.replace",
     "page.extract",
     "page.split",

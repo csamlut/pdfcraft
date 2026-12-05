@@ -345,7 +345,7 @@ pub fn tools() -> Vec<ToolDef> {
                 json!({ "doc": doc(), "at": { "type": "integer", "minimum": 1 }, "width": { "type": "number", "description": "Points." }, "height": { "type": "number", "description": "Points." } }),
                 &["doc", "at"],
             )),
-        t("page_insert_file", "Insert pages from a file", "Insert pages of another PDF so the first becomes page `at`. Its bookmarks come along, collapsed under one bookmark named after the file, placed among the document's bookmarks where the pages went. Undoable. `bookmarks: \"merge_parent_level\"` is the recovered merge mode instead: the incoming file's parent-level bookmarks are combined under this document's top-level bookmarks of the same title, and ones with no match are added where the pages went. Titles match exactly after trimming, the first destination match wins, and a file merged into itself is refused. An incoming file with no bookmarks stays as the single form.")
+        t("page_insert_file", "Insert pages from a file", "Insert pages of another PDF so the first becomes page `at`. Its bookmarks come along, collapsed under one bookmark named after the file, placed among the document's bookmarks where the pages went. Undoable. With `bookmarks: \"merge_parent_level\"`, an incoming parent is nested under a destination top-level bookmark of the same title, preserving its subtree; unmatched parents are added where the pages went. This nesting is a model variant, not verified vendor parity. Titles match exactly as decoded; duplicate top-level titles on either side and a file merged into itself are refused. An incoming file with no bookmarks stays as the single form.")
             .cmd("page.insert")
             .with(schema(
                 json!({

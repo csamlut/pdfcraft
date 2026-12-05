@@ -1611,6 +1611,30 @@ fn layers_are_registered_with_their_default_state() {
 }
 
 /// The top-level bookmarks' titles, in order.
+/// The destination array an item targets, whether with `/Dest` or through a GoTo action's `/D`.
+fn target_array(doc: &Document, item: &Dict) -> Option<Vec<Object>> {
+    let direct = item.get(b"Dest").cloned();
+    let through_action = || -> Option<Object> {
+        let a = item.get(b"A")?;
+        doc.resolve(a).as_dict()?.get(b"D").cloned()
+    };
+    let dest = direct.or_else(through_action)?;
+    let resolved = doc.resolve(&dest);
+    resolved.as_array().cloned()
+}
+
+/// The page an item targets, whether it says so with `/Dest` or through a GoTo action's `/D`: the
+/// carry now chooses `/A` for an action-bearing bookmark and omits the duplicate `/Dest`.
+fn target(doc: &Document, item: &Dict) -> Option<ObjRef> {
+    let direct = item.get(b"Dest").cloned();
+    let through_action = || -> Option<Object> {
+        let a = item.get(b"A")?;
+        doc.resolve(a).as_dict()?.get(b"D").cloned()
+    };
+    let dest = direct.or_else(through_action)?;
+    doc.resolve(&dest).as_array()?.first()?.as_ref()
+}
+
 fn top_titles(doc: &Document) -> Vec<String> {
     let Some(outlines) = catalog(doc).reference(b"Outlines") else { return Vec::new() };
     let mut item = doc.get(outlines).as_dict().and_then(|o| o.reference(b"First"));
@@ -1633,11 +1657,11 @@ fn a_file_split_around_another_is_copied_once_with_one_bookmark() {
     let ps = pages(&out).unwrap();
     let outlines = out.get(catalog(&out).reference(b"Outlines").unwrap()).as_dict().cloned().unwrap();
     let file = out.get(outlines.reference(b"First").unwrap()).as_dict().cloned().unwrap();
-    assert_eq!(file.get(b"Dest").and_then(|d| d.as_array()).unwrap()[0].as_ref(), Some(ps[0].obj), "C's bookmark: its first page shown");
+    assert_eq!(target(&out, &file), Some(ps[0].obj), "C's bookmark: its first page shown");
     // Its own bookmarks follow its pages wherever they went: the section is on C2, now last.
     let chapter = out.get(file.reference(b"First").unwrap()).as_dict().cloned().unwrap();
     let section = out.get(chapter.reference(b"First").unwrap()).as_dict().cloned().unwrap();
-    assert_eq!(section.get(b"Dest").and_then(|d| d.as_array()).unwrap()[0].as_ref(), Some(ps[4].obj));
+    assert_eq!(target(&out, &section), Some(ps[4].obj));
     // The link from C1 to C2 still works across A's pages between them.
     let link = &annots(&out, 0)[0];
     assert_eq!(link.get(b"Dest").and_then(|d| d.as_array()).expect("kept").first().and_then(|o| o.as_ref()), Some(ps[4].obj));
@@ -1710,12 +1734,12 @@ fn combine_nests_source_bookmarks_and_keeps_attachments() {
     let chapter = out.get(file.reference(b"First").unwrap()).as_dict().cloned().unwrap();
     assert_eq!(chapter.get(b"Title").and_then(|t| t.as_string()).map(|s| s.to_text()).as_deref(), Some("Chapter one"));
     let section = out.get(chapter.reference(b"First").unwrap()).as_dict().cloned().unwrap();
-    let dest = section.get(b"Dest").and_then(|d| d.as_array()).expect("GoTo (named) became an explicit destination");
+    let dest = target_array(&out, &section).expect("GoTo (named) became an explicit destination");
     assert_eq!(dest[0].as_ref(), Some(pages(&out).unwrap()[1].obj));
     // The second copy's bookmarks point into the second copy.
     let file2 = out.get(file.reference(b"Next").unwrap()).as_dict().cloned().unwrap();
     let chapter2 = out.get(file2.reference(b"First").unwrap()).as_dict().cloned().unwrap();
-    assert_eq!(chapter2.get(b"Dest").and_then(|d| d.as_array()).unwrap()[0].as_ref(), Some(pages(&out).unwrap()[2].obj));
+    assert_eq!(target(&out, &chapter2), Some(pages(&out).unwrap()[2].obj));
     // Attachments from both sources, the duplicate name disambiguated.
     let names = out.resolve(catalog(&out).get(b"Names").unwrap()).as_dict().cloned().unwrap();
     let tree = out.resolve(names.get(b"EmbeddedFiles").unwrap()).as_dict().cloned().unwrap();

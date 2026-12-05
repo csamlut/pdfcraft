@@ -66,18 +66,27 @@ pub struct OutlineTree {
 /// - nothing to merge (an incoming file with no bookmarks) is not a refusal: the carried node stays
 ///   exactly as the single mode left it.
 ///
-/// The first unnamed key under `root`'s subtree whose value still carries a reference, if any: the
-/// carry copied those values as they stood, so a reference would point into the source document.
+/// The first unnamed key under `root`'s subtree whose value holds a reference that does **not** resolve
+/// in this document, if any.
+///
+/// An earlier version flagged *any* reference: it was written when the carry copied extras verbatim, so
+/// a reference really did point into the source file. The carry copies them through the copier now, so
+/// a reference is a destination object and only a dangling one is worth refusing. (A source number that
+/// coincides with a destination one is accepted, which is labelled rather than guarded.)
 fn carried_reference_extra(doc: &Document, root: &[usize]) -> Option<String> {
-    /// Any reference anywhere inside `value`, following arrays and dictionaries.
-    fn has_ref(value: &Object) -> bool {
-        // Inspect raw values: resolving a source reference against the destination can hide it
-        // behind an unrelated object, and following cyclic dictionaries here would recurse forever.
+    /// Any reference anywhere inside `value` that does **not** resolve here, following arrays and
+    /// dictionaries. Raw inspection on purpose: resolving a *source* reference against the destination
+    /// can hide it behind an unrelated object.
+    fn has_foreign(doc: &Document, value: &Object, depth: u8) -> bool {
+        if depth > 8 {
+            return false;
+        }
         match value {
-            Object::Ref(_) => true,
-            Object::Array(items) => items.iter().any(has_ref),
-            Object::Dict(dict) => dict.iter().any(|(_, v)| has_ref(v)),
-            Object::Stream(_) => true, // Extra streams need a real copier; do not transplant them.
+            Object::Ref(r) => matches!(&*doc.get(*r), Object::Null),
+            Object::Array(items) => items.iter().any(|v| has_foreign(doc, v, depth + 1)),
+            Object::Dict(dict) => dict.iter().any(|(_, v)| has_foreign(doc, v, depth + 1)),
+            // A copied stream is a destination object; a source one that was not copied would have
+            // gone through `Object::Ref` above.
             _ => false,
         }
     }
@@ -89,7 +98,7 @@ fn carried_reference_extra(doc: &Document, root: &[usize]) -> Option<String> {
             if WRITTEN.iter().any(|w| w == key) {
                 continue;
             }
-            if has_ref(value) {
+            if has_foreign(doc, value, 0) {
                 return Some(String::from_utf8_lossy(key).into_owned());
             }
         }

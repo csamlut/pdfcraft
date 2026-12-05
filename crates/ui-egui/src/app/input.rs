@@ -119,7 +119,7 @@ impl SamlutPdfApp {
         };
         view.insert_at = Some(gap);
         if let Some(drop) = self.grid_drop.take() {
-            self.insert_each(drop.files.into_iter().map(read_grid_file));
+            self.insert_each(drop.files.into_iter().map(read_grid_file), false);
         }
     }
 

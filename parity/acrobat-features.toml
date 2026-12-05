@@ -10542,3 +10542,16 @@ commands = []
 tools = ["page_delete"]
 evidence = ["crates/automation/tests/it/automation.rs::workpaper_page_delete_rule_takes_only_what_covers_nothing"]
 notes = "The other half of 02 section 8 item 3, as a SCOPED mode so the default page deletion never changes under anyone: page_delete {bookmark_rules: \"workpaper\"}. The contract, from 01 row 3's help-text observation: a bookmark whose own page goes and whose subtree has no destination left on a surviving page is deleted with the pages; one that still covers a page is repointed as before and keeps its surviving children; a bookmark with no destination of its own is kept, its own page never having gone. Coverage is destination POINTS, deduplicated, deliberately not the destination-to-next range, which stays INFERRED and is labelled. One engine op, so one undo step. Tested: duplicates, empty parent, last page, undo, untouched other outline keys, unchanged default, source preserved."
+
+[[feature]]
+id = "organize.insert-merge-parent-level"
+title = "Insert PDF, merging the incoming file's parent-level bookmarks"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["page_insert_file"]
+evidence = ["crates/organize/src/import/carry.rs::an_action_target_is_the_mapped_page_and_dest_is_not_duplicated",
+    "crates/automation/tests/it/automation.rs::merging_an_inserted_pdf_combines_parent_level_bookmarks_only"]
+notes = "The recovered Merge PDF page(s) based on parent level bookmarks mode, opt-in as page_insert_file {bookmarks: merge_parent_level} so single never moves. Nodes are RELINKED, never re-imported, so an item keeps what the model does not name; the carried node is found by object, not title; duplicate titles on either side and a self-import are refused before mutation; a local GoTo's /D is mapped to the imported page and the whole action (Next chains and arrays included) is kept, with an unmappable local chain action omitted rather than generic-copied. NESTING A MATCHED PARENT UNDER THE DESTINATION PARENT IS A LABELLED MODEL VARIANT, not vendor parity: the help says only combined under the same parents. Malformed recovery is unchanged; real depth/budget overflow is an error. The GUI cannot choose the mode yet."

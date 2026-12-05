@@ -1054,3 +1054,40 @@ fn the_open_picker_defaults_to_pdf_and_offers_images_office_text_and_all_files()
     assert!(["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "rtf"].iter().all(|e| extensions("Office documents").contains(e)));
     assert_eq!(extensions("Text"), pdfcraft_engine::TEXT_EXTENSIONS);
 }
+
+/// The merge choice travels with the request, not in a flag on the app: a cancelled merge cannot make
+/// the *next* ordinary insert merge. The undo label names which edit was applied.
+///
+/// **Limit, stated:** this proves the *mode* and the undo label on plain fixtures. It does not read the
+/// saved bookmark content — the automation-side test (`merging_an_inserted_pdf_combines_…`) does that,
+/// and the coordinator's own saved-PDF workflow checks the visible result.
+#[test]
+fn a_merging_insert_does_not_leak_into_the_next_one() {
+    let a = fixture(2);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("merge-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    let incoming = || vec![("incoming.pdf".to_string(), fixture(1))];
+    let label = |harness: &mut Harness<'static, SamlutPdfApp>| {
+        let id = harness.state().views.first().map(|v| v.id).expect("a document");
+        harness.state_mut().session.undo(id).expect("an edit to undo").to_string()
+    };
+
+    // A cancelled merge leaves nothing behind, so the ordinary insert after it stays ordinary.
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertPagesMerging, Vec::new());
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertPages, incoming());
+    let ordinary = label(&mut harness);
+    assert!(ordinary.contains("Insert pages from"), "{ordinary}");
+    assert!(!ordinary.contains("merging"), "ordinary after a cancelled merge: {ordinary}");
+
+    // And the merge, after that, is a merge.
+    harness.state_mut().use_files(crate::workflows::files::FilePurpose::InsertPagesMerging, incoming());
+    let merged = label(&mut harness);
+    assert!(merged.contains("merging"), "{merged}");
+}

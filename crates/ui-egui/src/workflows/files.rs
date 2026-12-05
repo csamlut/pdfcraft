@@ -18,6 +18,8 @@ pub enum FilePurpose {
     },
     Combine,
     InsertPages,
+    /// Insert pages, merging the incoming file`s parent-level bookmarks (`page.insert_merge`).
+    InsertPagesMerging,
     ReplacePages,
     /// Scan & OCR ▸ Recognize text in multiple files.
     Ocr,
@@ -128,7 +130,7 @@ pub struct ReplaceDraft {
 impl FilePurpose {
     /// Insert and Replace edit the active document, at its selection.
     pub(crate) fn edits_active_document(self) -> bool {
-        matches!(self, Self::InsertPages | Self::ReplacePages | Self::TextFont { .. })
+        matches!(self, Self::InsertPages | Self::InsertPagesMerging | Self::ReplacePages | Self::TextFont { .. })
     }
 }
 
@@ -338,14 +340,20 @@ impl SamlutPdfApp {
         self.pick_files(FilePurpose::Ocr, true);
     }
 
+    /// Ask for files whose pages to insert, **merging** their parent-level bookmarks into this
+    /// document's matching ones instead of carrying them under one node.
+    pub fn insert_merging_dialog(&mut self) {
+        self.insert_from_file_at(None, true);
+    }
+
     /// Ask for files whose pages to insert after the selection (Organize ▸ Insert from file).
     pub fn insert_from_file_dialog(&mut self) {
-        self.insert_from_file_at(None);
+        self.insert_from_file_at(None, false);
     }
 
     /// Ask for files to insert at grid gap `at` (0 = before the first page), or after the
     /// selection.
-    pub(crate) fn insert_from_file_at(&mut self, at: Option<usize>) {
+    pub(crate) fn insert_from_file_at(&mut self, at: Option<usize>, merging: bool) {
         let Some(i) = self.active else {
             self.notify_tr("Open a document first");
             return;
@@ -353,7 +361,7 @@ impl SamlutPdfApp {
         if let Some(v) = self.views.get_mut(i) {
             v.insert_at = at;
         }
-        self.pick_files(FilePurpose::InsertPages, true);
+        self.pick_files(if merging { FilePurpose::InsertPagesMerging } else { FilePurpose::InsertPages }, true);
     }
 
     pub(crate) fn pick_files(&mut self, purpose: FilePurpose, multiple: bool) {
@@ -586,6 +594,7 @@ impl SamlutPdfApp {
             }
             FilePurpose::Combine => self.stage_combine(files),
             FilePurpose::InsertPages => self.insert_files(files),
+            FilePurpose::InsertPagesMerging => self.insert_files_merging(files),
             FilePurpose::ReplacePages => {
                 if let Some((name, bytes)) = files.into_iter().next() {
                     self.start_replace(name, bytes);
@@ -643,12 +652,22 @@ impl SamlutPdfApp {
     /// Insert the pages of `files` (PDFs, images, text), in order, at the gap a "+" in the page
     /// grid chose, or else after the selection (or the current page); then select them.
     pub fn insert_files(&mut self, files: Vec<(String, Vec<u8>)>) {
-        self.insert_each(files.into_iter().map(Ok));
+        self.insert_each(files.into_iter().map(Ok), false);
+    }
+
+    /// [`Self::insert_files`] merging the incoming parent-level bookmarks instead.
+    pub fn insert_files_merging(&mut self, files: Vec<(String, Vec<u8>)>) {
+        self.insert_each(files.into_iter().map(Ok), true);
+    }
+
+    /// [`Self::insert_pages_from`] merging the incoming parent-level bookmarks instead.
+    pub fn insert_pages_merging_from(&mut self, name: &str, bytes: Vec<u8>) {
+        self.insert_files_merging(vec![(name.to_string(), bytes)]);
     }
 
     /// [`Self::insert_files`] for files read as their turn comes: one that can't be read is skipped
     /// and named.
-    pub(crate) fn insert_each<I>(&mut self, files: I)
+    pub(crate) fn insert_each<I>(&mut self, files: I, merging: bool)
     where
         I: IntoIterator<Item = Result<(String, Vec<u8>), (String, String)>>,
     {
@@ -668,13 +687,13 @@ impl SamlutPdfApp {
             };
             match self.session.insert_source_inline(id, &name, &Arc::new(bytes)) {
                 Ok((pages, bytes)) => {
-                    if self.apply_edit(Edit::InsertPagesFrom {
-                        name,
-                        bytes,
-                        pages: None,
-                        at,
-                        field_conflicts: pdfcraft_engine::FieldConflicts::Rename,
-                    }) {
+                    let conflicts = pdfcraft_engine::FieldConflicts::Rename;
+                    let edit = if merging {
+                        Edit::InsertPagesFromMerged { name, bytes, pages: None, at, field_conflicts: conflicts }
+                    } else {
+                        Edit::InsertPagesFrom { name, bytes, pages: None, at, field_conflicts: conflicts }
+                    };
+                    if self.apply_edit(edit) {
                         at = at.saturating_add(pages);
                     }
                 }
