@@ -26,6 +26,7 @@ pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Re
         | Edit::MoveBookmark { .. }
         | Edit::SetBookmarkPage { .. }
         | Edit::SetBookmarkColor { .. }
+        | Edit::SetBookmarkOpen { .. }
         | Edit::SetBookmarkStyle { .. }
         | Edit::SetBookmarkMarker { .. }
         | Edit::ImportBookmarks { .. }
@@ -575,6 +576,14 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
         }
         Edit::SetBookmarkPage { path, page } => pdfcraft_organize::set_bookmark_page(doc, path, *page)?,
         Edit::SetBookmarkColor { path, color } => pdfcraft_organize::set_bookmark_color(doc, path, *color)?,
+        Edit::SetBookmarkOpen { path, open } => match path {
+            // No path is the whole outline: Expand All / Collapse All. `recount` then restores every
+            // magnitude, ancestors and the root count included, for whatever mix of states results.
+            Some(path) => pdfcraft_organize::set_bookmark_open(doc, path, *open)?,
+            None => {
+                pdfcraft_organize::set_all_bookmarks_open(doc, *open)?;
+            }
+        },
         Edit::SetBookmarkStyle { path, bold, italic } => pdfcraft_organize::set_bookmark_style(doc, path, *bold, *italic)?,
         Edit::SetBookmarkMarker { path, marked } => pdfcraft_organize::set_bookmark_marker(doc, path, *marked)?,
         Edit::ImportBookmarks { parent, index, bookmarks, replace } => {

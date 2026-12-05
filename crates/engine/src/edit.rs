@@ -114,6 +114,13 @@ pub enum Edit {
         path: Vec<usize>,
         color: Option<[f64; 3]>,
     },
+    /// Show a bookmark's children expanded or collapsed — the `/Count` sign being the state
+    /// (ISO 32000-1 Table 153) — for one bookmark, or for every bookmark when `path` is `None`
+    /// (what "expand all" and "collapse all" mean in the document).
+    SetBookmarkOpen {
+        path: Option<Vec<usize>>,
+        open: bool,
+    },
     /// Make a bookmark's title bold or italic or not (`/F`); `None` keeps that one.
     SetBookmarkStyle {
         path: Vec<usize>,

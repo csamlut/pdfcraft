@@ -10506,3 +10506,15 @@ tools = ["doc_export_multipage_tiff"]
 evidence = ["crates/engine/src/export.rs::pages_keep_their_order_size_and_content",
     "crates/automation/tests/it/automation.rs::multipage_tiff_is_one_file_with_the_pages_in_order"]
 notes = "One file, the pages in document order, each keeping its own size and resolution; LZW-compressed RGB on white, written atomically with the source untouched. doc_export_images {format: tiff} stays the per-page form. Acrobat reaches this through a com.adobe.acrobat.tiff converter with Resolution/ConversionFormat/ColorSpace keys: the shape is matched, the defaults (150 dpi, LZW, RGB) are ours and are not a claim about Acrobat's output."
+
+[[feature]]
+id = "organize.bookmark-open-and-colour"
+title = "Expand/collapse bookmarks (Expand All, Collapse All) and colour a title"
+area = "D"
+tier = "P1"
+milestone = "M14"
+status = "shipped"
+commands = []
+tools = ["bookmark_set_open", "bookmark_set_color"]
+evidence = ["crates/automation/tests/it/automation.rs::bookmarks_expand_collapse_and_colour_round_trip"]
+notes = "The document state is `/Count` signed (ISO 32000-1 Table 153: negative is closed, magnitude is the visible descendant count) and `/C`; set_bookmark_open flips the sign and recount() restores every magnitude, ancestors and the outline root included, so a mixed tree of open and closed nodes is right. With no `path`, bookmark_set_open is Expand All / Collapse All. Colourize/Uncolorize are bookmark_set_color with and without a colour. Both are single Edit values, so one undo step. A running reader's pane is its own business: this is what the document says."

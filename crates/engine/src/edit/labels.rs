@@ -211,6 +211,7 @@ impl Edit {
             Edit::SetBookmarkColor { .. } => Label::of("Colour"),
             Edit::SetBookmarkStyle { .. } => Label::of("Style"),
             Edit::SetBookmarkMarker { .. } => Label::of("Status mark"),
+            Edit::SetBookmarkOpen { open, .. } => Label::of(if *open { "Expand bookmark" } else { "Collapse bookmark" }),
             Edit::ImportBookmarks { .. } => Label::of("Import bookmarks"),
             Edit::BookmarksFromStructure => Label::of("New bookmarks from structure"),
             Edit::BookmarksFromTextStyles { .. } => Label::of("New bookmarks from text styles"),

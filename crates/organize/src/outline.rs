@@ -807,6 +807,12 @@ pub(crate) fn show_children(doc: &mut Document, parent: ObjRef, parent_path: &[u
 }
 
 /// Expand or collapse a bookmark that has children.
+///
+/// The state *is* the `/Count` sign (ISO 32000-1 §12.3.3 Table 153: negative is closed, and the
+/// magnitude is the visible descendant count), so this flips the sign and then lets [`recount`]
+/// restore every magnitude — the node's, its ancestors' and the outline's own root count, which is
+/// what a mixed tree of open and closed nodes needs. No `/Open` key: a file whose sign is right
+/// needs nothing else.
 pub fn set_bookmark_open(doc: &mut Document, path: &[usize], open: bool) -> Result<()> {
     let (r, _) = resolve_path(doc, path)?;
     let count = doc.get(r).as_dict().and_then(|d| d.int(b"Count")).unwrap_or(0);
@@ -815,4 +821,16 @@ pub fn set_bookmark_open(doc: &mut Document, path: &[usize], open: bool) -> Resu
         recount(doc)?;
     }
     Ok(())
+}
+
+/// [`set_bookmark_open`] for every bookmark, parents before children: what "expand all" and
+/// "collapse all" mean *in the document*, as opposed to in a running reader's pane. Returns how many
+/// nodes were set. Each node is set through [`set_bookmark_open`], which recounts, so the later nodes
+/// see the counts the earlier ones left.
+pub fn set_all_bookmarks_open(doc: &mut Document, open: bool) -> Result<usize> {
+    let paths: Vec<Vec<usize>> = bookmarks(doc).into_iter().map(|b| b.path).collect();
+    for path in &paths {
+        set_bookmark_open(doc, path, open)?;
+    }
+    Ok(paths.len())
 }

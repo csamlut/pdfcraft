@@ -262,6 +262,34 @@ impl Automation {
             }
             "doc_clean_copy" => self.doc_clean_copy(&a)?,
             "doc_export_multipage_tiff" => self.export_multipage_tiff(&a)?,
+            "bookmark_set_open" => {
+                // No path means every bookmark: the document-level meaning of Expand All / Collapse
+                // All, as opposed to a running reader's pane, which is its own business.
+                let open = a.opt_bool("open")?.unwrap_or(true);
+                let path = match a.get("path") {
+                    None | Some(Value::Null) => None,
+                    Some(_) => Some(a.path("path")?),
+                };
+                self.apply(&a, Edit::SetBookmarkOpen { path: path.clone(), open })?;
+                json!({ "path": path, "open": open })
+            }
+            "bookmark_set_color" => {
+                let path = a.path("path")?;
+                // Absent or null clears it; black is the default, so it clears too (Colorize /
+                // Uncolorize are the same field group).
+                let color = match a.get("color") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => {
+                        let rgb: Option<Vec<f64>> = v.as_array().and_then(|c| c.iter().map(Value::as_f64).collect());
+                        match rgb.as_deref() {
+                            Some(&[r, g, b]) if [r, g, b].iter().all(|c| (0.0..=1.0).contains(c)) => Some([r, g, b]),
+                            _ => return Err(ToolError::InvalidArgs("color must be [r, g, b], each from 0 to 1".into())),
+                        }
+                    }
+                };
+                self.apply(&a, Edit::SetBookmarkColor { path: path.clone(), color })?;
+                json!({ "path": path, "color": color })
+            }
             "bookmark_set_style" => {
                 let path = a.path("path")?;
                 // Left out keeps the colour; [0, 0, 0] is the default black.

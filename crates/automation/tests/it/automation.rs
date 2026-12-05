@@ -10134,6 +10134,67 @@ fn multipage_tiff_refuses_the_open_documents_own_file() {
     assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), before, "the source PDF is intact");
 }
 
+/// Expand all / collapse all and a title colour, end to end: the document state is the `/Count`
+/// sign and `/C`, and it comes back through the portable export unchanged. Distinct from a running
+/// reader's pane, which is the point of writing it to the document at all.
+#[test]
+fn bookmarks_expand_collapse_and_colour_round_trip() {
+    fn collect<'a>(nodes: &'a [Value], out: &mut Vec<&'a Value>) {
+        for n in nodes {
+            out.push(n);
+            collect(n["children"].as_array().map_or(&[], |c| c.as_slice()), out);
+        }
+    }
+
+    let dir = workdir("bookmark-open");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": doc, "bookmarks": [
+            { "title": "A", "page": 1, "children": [ { "title": "A1", "page": 1, "children": [ { "title": "A1a", "page": 2 } ] } ] },
+            { "title": "B", "page": 2 },
+        ] }),
+    );
+
+    // Collapse everything, then expand everything: each is one edit over the whole outline. A leaf
+    // has no `/Count` at all, so it always reads closed; the nodes with children are the state.
+    ok(&mut a, "bookmark_set_open", json!({ "doc": doc, "open": false }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut nodes = Vec::new();
+    collect(exported["bookmarks"].as_array().unwrap(), &mut nodes);
+    assert_eq!(nodes.len(), 4, "the three nested under A plus B");
+    let parents = |nodes: &[&Value]| nodes.iter().filter(|n| !n["children"].is_null()).count();
+    assert_eq!(parents(&nodes), 2, "A and A1 have children");
+    assert!(nodes.iter().all(|n| n["open"] == json!(false)), "collapse all reached every node");
+    assert!(nodes.iter().all(|n| n["color"].is_null()), "colour is untouched until asked");
+
+    ok(&mut a, "bookmark_set_open", json!({ "doc": doc, "open": true }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut nodes = Vec::new();
+    collect(exported["bookmarks"].as_array().unwrap(), &mut nodes);
+    assert!(nodes.iter().filter(|n| !n["children"].is_null()).all(|n| n["open"] == json!(true)), "expand all reached every node that has children");
+    assert!(nodes.iter().filter(|n| n["children"].is_null()).all(|n| n["open"] == json!(false)), "a leaf has no /Count, so it reads closed");
+
+    // Colour one node only, and clear it again (Colorize / Uncolorize are the same field). Paths are
+    // 1-based at the tool boundary and 0-based in the engine, so [1] is the first bookmark.
+    ok(&mut a, "bookmark_set_color", json!({ "doc": doc, "path": [1], "color": [1.0, 0.0, 0.0] }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    let mut nodes = Vec::new();
+    collect(exported["bookmarks"].as_array().unwrap(), &mut nodes);
+    assert_eq!(nodes[0]["color"], json!([1.0, 0.0, 0.0]), "the named node is red");
+    assert!(nodes[1..].iter().all(|n| n["color"].is_null()), "and only that node changed");
+
+    ok(&mut a, "bookmark_set_color", json!({ "doc": doc, "path": [1] }));
+    let exported = ok(&mut a, "bookmark_export", json!({ "doc": doc }));
+    assert!(exported["bookmarks"][0]["color"].is_null(), "no colour clears it");
+
+    // A path that is not there is refused by name (the engine reports its 0-based path), not ignored.
+    let err = a.call("bookmark_set_open", &json!({ "doc": doc, "path": [8], "open": true })).unwrap_err();
+    assert!(err.to_string().contains("[7]"), "{err}");
+}
+
 #[test]
 fn exporting_office_files_says_which_pages_left_form_text_out() {
     use pdfcraft_engine::compare::{MAX_FORM_DEPTH, MAX_FORM_VISITS};

@@ -455,6 +455,24 @@ pub fn tools() -> Vec<ToolDef> {
             }),
             &["doc", "from"],
         )),
+        t("bookmark_set_open", "Expand or collapse bookmarks", "Show a bookmark's children expanded (`open: true`) or collapsed. With no `path`, every bookmark — the document meaning of Expand All / Collapse All. The document state is `/Count` signed (negative is closed, the magnitude is the visible descendant count), so this flips the sign and recomputes every count, ancestors and the root included; a running reader's pane is its own business. Undoable in one step.")
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "Child indices from the top level; omit for every bookmark." },
+                    "open": { "type": "boolean" },
+                }),
+                &["doc", "open"],
+            )),
+        t("bookmark_set_color", "Colour a bookmark title", "Set a bookmark's title colour (`/C`, each component 0 to 1). Omit `color`, or give black, to clear it — Colorize / Uncolorize are the same field. Undoable.")
+            .with(schema(
+                json!({
+                    "doc": doc(),
+                    "path": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+                    "color": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 3, "maxItems": 3 },
+                }),
+                &["doc", "path"],
+            )),
         t("bookmark_rename", "Rename a bookmark", "Change a bookmark's title. Undoable.")
             .with(schema(json!({ "doc": doc(), "path": path("The bookmark"), "title": { "type": "string", "minLength": 1 } }), &["doc", "path", "title"])),
         t("bookmark_delete", "Delete a bookmark", "Delete a bookmark and the bookmarks under it. Undoable.")
