@@ -163,7 +163,26 @@ impl Automation {
         let bytes = read_input(&path)?;
         let pages = a.opt_ints("pages")?.map(|p| one_based(&p)).transpose()?;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.apply(a, Edit::InsertPagesFrom { name, bytes: Arc::new(bytes), pages, at, field_conflicts: pdfcraft_organize::FieldConflicts::Rename })
+        let merge = match a.opt_str("bookmarks")?.unwrap_or("single") {
+            "single" => false,
+            "merge_parent_level" => true,
+            other => return Err(ToolError::InvalidArgs(format!("bookmarks must be \"single\" or \"merge_parent_level\", not {other:?}"))),
+        };
+        if merge {
+            // The recovered message: "You cannot merge a file into itself".
+            let open = self.doc(a)?.path.clone();
+            if open.is_some_and(|p| Self::same_file(std::path::Path::new(&p), &path)) {
+                return Err(ToolError::InvalidArgs(format!("{} cannot be merged into itself", path.display())));
+            }
+        }
+        self.apply(
+            a,
+            if merge {
+                Edit::InsertPagesFromMerged { name, bytes: Arc::new(bytes), pages, at, field_conflicts: pdfcraft_organize::FieldConflicts::Rename }
+            } else {
+                Edit::InsertPagesFrom { name, bytes: Arc::new(bytes), pages, at, field_conflicts: pdfcraft_organize::FieldConflicts::Rename }
+            },
+        )
     }
 
     /// Write freshly created bytes to `out` and/or open them as a new document.

@@ -509,6 +509,7 @@ mod tests {
         // discovered file again before `process` reads it or `publish` writes it. `doc_bates_multi`
         // resolves its paths before checking output collisions and using the probe helpers.
         const RESOLVED_BY_CALLER: &[&str] = &[
+            "same_file",
             "write_atomic",
             "write_atomic_with",
             "read_input",

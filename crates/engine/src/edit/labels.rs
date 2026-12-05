@@ -202,6 +202,7 @@ impl Edit {
                 "Keywords" => Label::of("Change Keywords"),
                 _ => Label::with("Change {key}", key.as_str()),
             },
+            Edit::InsertPagesFromMerged { name, .. } => Label::with("Insert pages from {name}, merging bookmarks", name.as_str()),
             Edit::InsertPagesFrom { name, .. } => Label::with("Insert pages from {name}", name.as_str()),
             Edit::AddBookmark { .. } => Label::of("Add bookmark"),
             Edit::RenameBookmark { .. } => Label::of("Rename bookmark"),

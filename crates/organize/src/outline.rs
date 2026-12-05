@@ -62,6 +62,15 @@ pub struct BookmarkPage {
 pub enum OutlineError {
     #[error("there is no bookmark at {0:?}")]
     NoSuchBookmark(Vec<usize>),
+    /// A merge whose titles cannot decide a match: `(which side, the duplicated title)`.
+    #[error("two {0} bookmarks are titled {1:?}, so a merge by title would be a guess")]
+    AmbiguousMergeTitles(String, String),
+    /// A merge whose incoming outline was longer or deeper than the carry reads.
+    #[error("the incoming outline's own bookmarks were truncated by the carry: not merged, so nothing is half-carried")]
+    TruncatedMergeOutline,
+    /// A merge whose carried subtree has an unnamed key still holding a source reference.
+    #[error("the incoming outline`'s `/{0}` still points into the source file: not merged, to avoid a dangling reference")]
+    UnsupportedMergeExtras(String),
     #[error("a bookmark cannot be moved inside itself")]
     IntoItself,
     #[error("the title must not be empty")]

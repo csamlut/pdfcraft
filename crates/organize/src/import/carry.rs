@@ -106,24 +106,53 @@ pub(super) struct OutlineNode {
     flags: Option<Object>,
     dest: Option<Object>,
     open: bool,
+    /// Every other key the source item carried — a recovered sentinel, a non-GoTo action, `/SE`, or
+    /// anything else this model does not name — copied so the carry cannot silently drop it.
+    extra: Vec<(Vec<u8>, Object)>,
     children: Vec<OutlineNode>,
+}
+
+/// The keys of a source item that [`write_outline_level`] does not write from the model itself.
+///
+/// This is the difference between carrying a bookmark and carrying a *bookmark as the source had it*:
+/// without it the carry rebuilds each item from six fields and a `CoordinatorSentinel`, a JavaScript
+/// action or a structure element would quietly disappear. Values are copied as they stand, which is
+/// right for a plain value; a reference into the source is not re-mapped, and that is labelled.
+fn source_extra(m: &mut Copier<'_>, dst: &mut Document, item: &Dict) -> Result<Vec<(Vec<u8>, Object)>, OrganizeError> {
+    const WRITTEN: [&[u8]; 11] = [b"Title", b"Parent", b"Prev", b"Next", b"First", b"Last", b"Count", b"C", b"F", b"Dest", b"A"];
+    // A GoTo action is normalised away: its destination was mapped into `/Dest` above, so keeping the
+    // original action would leave a second, source-page reference beside the mapped one.
+    let goto = item.get(b"A").is_some_and(|a| {
+        m.src.resolve(a).as_dict().and_then(|a| a.get(b"S").map(|s| m.src.resolve(s))).as_deref().and_then(Object::as_name) == Some(b"GoTo")
+    });
+    item.iter()
+        .filter(|(k, _)| !WRITTEN.iter().any(|w| w == k) || (*k == b"A".as_slice() && !goto))
+        .map(|(k, v)| m.copy_value(dst, v, None).map(|copied| (k.to_vec(), copied)))
+        .collect()
 }
 
 /// The bookmarks of `src`, with destinations mapped through `pages` (source page to copied page). They
 /// are read while `src` is at hand, so the source itself need not be kept.
-pub(super) fn source_outline(src: &Document, pages: HashMap<ObjRef, ObjRef>) -> Vec<OutlineNode> {
+pub(super) fn source_outline(dst: &mut Document, src: &Document, pages: HashMap<ObjRef, ObjRef>) -> Result<Vec<OutlineNode>, OrganizeError> {
     let first = src
         .root()
         .and_then(|r| src.get(r).as_dict().cloned())
         .and_then(|c| c.get(b"Outlines").map(|o| src.resolve(o)))
         .and_then(|o| o.as_dict().and_then(|d| d.reference(b"First")));
     let whole = crate::page_count(src).is_ok_and(|n| pages.len() >= n);
-    let mapper = Copier::new(src, HashMap::new(), pages);
+    let mut mapper = Copier::new(src, HashMap::new(), pages);
     let mut budget = 10_000usize;
-    let outline = outline_level(&mapper, first, 0, &mut budget);
+    let mut truncated = false;
+    let mut chain: HashSet<ObjRef> = HashSet::new();
+    let outline = outline_level(&mut mapper, dst, first, 0, &mut budget, &mut chain, &mut truncated)?;
     // Of some of the pages, only the bookmarks that lead to a copied page and those above them:
     // the others would carry their titles along into a file without their pages.
-    if whole { outline } else { kept_bookmarks(outline) }
+    if truncated {
+        // Rather than hand back a half-carried outline, fail: the caller may be Combine, a single
+        // insert or Extract, and none of them should have to know about this.
+        return Err(OrganizeError::Invalid("the source outline is deeper or larger than the carry reads".into()));
+    }
+    Ok(if whole { outline } else { kept_bookmarks(outline) })
 }
 
 /// `nodes` without the bookmarks whose page was not copied (no destination left), unless a bookmark
@@ -140,19 +169,44 @@ pub(super) fn kept_bookmarks(nodes: Vec<OutlineNode>) -> Vec<OutlineNode> {
 
 /// One level of bookmarks from `first` (its siblings), each with its children. Cycle- and size-safe:
 /// at most `budget` bookmarks are read in all, and nesting stops at 32 levels.
-fn outline_level(m: &Copier<'_>, first: Option<ObjRef>, depth: u8, budget: &mut usize) -> Vec<OutlineNode> {
+fn outline_level(
+    m: &mut Copier<'_>,
+    dst: &mut Document,
+    first: Option<ObjRef>,
+    depth: u8,
+    budget: &mut usize,
+    chain: &mut HashSet<ObjRef>,
+    truncated: &mut bool,
+) -> Result<Vec<OutlineNode>, OrganizeError> {
+    // `chain` holds every item on the way down, so a cyclic child can be told from real depth.
     if depth > 32 {
-        return Vec::new();
+        // Overflow only when the child is *new*: an empty child at the boundary is not, and a child we
+        // are already inside of is a cycle, which the long-standing recovery treats as a normal end.
+        if let Some(child) = first {
+            if !chain.contains(&child) {
+                *truncated = true;
+            }
+        }
+        return Ok(Vec::new());
     }
     let mut seen = std::collections::HashSet::new();
     let mut made = Vec::new();
     let mut cur = first;
     while let Some(r) = cur {
-        if !seen.insert(r) || *budget == 0 {
+        if !seen.insert(r) {
+            // A repeated item: its run ends there, which the hostile-outline cases document as normal.
+            break;
+        }
+        if *budget == 0 {
+            // Out of budget: nodes really are left behind, so the caller is told.
+            *truncated = true;
             break;
         }
         *budget -= 1;
-        let Some(item) = m.src.get(r).as_dict().cloned() else { break };
+        let Some(item) = m.src.get(r).as_dict().cloned() else {
+            // A broken link: the run ends here, as the hostile-outline cases document.
+            break;
+        };
         cur = item.reference(b"Next");
         let title = item.get(b"Title").map(|t| m.src.resolve(t).as_ref().clone());
         let colour = item.get(b"C").map(|v| m.src.resolve(v).as_ref().clone());
@@ -165,10 +219,11 @@ fn outline_level(m: &Copier<'_>, first: Option<ObjRef>, depth: u8, budget: &mut 
         });
         let dest = target.and_then(|t| m.map_dest(&t));
         let open = item.get(b"Count").and_then(|c| m.src.resolve(c).as_int()).is_some_and(|c| c > 0);
-        let children = outline_level(m, item.reference(b"First"), depth + 1, budget);
-        made.push(OutlineNode { title, colour, flags, dest, open, children });
+        chain.insert(r);
+        let children = outline_level(m, dst, item.reference(b"First"), depth + 1, budget, chain, truncated)?;
+        made.push(OutlineNode { title, colour, flags, dest, extra: source_extra(m, dst, &item)?, open, children });
     }
-    made
+    Ok(made)
 }
 
 /// Write `nodes` as one level under `parent`: each bookmark is created, then its children, depth first
@@ -194,6 +249,10 @@ pub(super) fn write_outline_level(
         }
         if let Some(dest) = &node.dest {
             d.set(b"Dest".to_vec(), dest.clone());
+        }
+        // Whatever else the source item had, so a sentinel or an action survives the carry.
+        for (k, v) in &node.extra {
+            d.set(k.clone(), v.clone());
         }
         d.set(b"Parent".to_vec(), Object::Ref(parent));
         if let Some(prev) = made.last() {
@@ -304,7 +363,8 @@ mod tests {
             "/GoTo",
             "1",
         ]);
-        let nodes = source_outline(&src, HashMap::from([(ObjRef::new(3, 0), ObjRef::new(3, 0))]));
+        let mut dst = build(&["<< /Type /Catalog >>"]);
+        let nodes = source_outline(&mut dst, &src, HashMap::from([(ObjRef::new(3, 0), ObjRef::new(3, 0))])).unwrap();
         assert_eq!(nodes.len(), 1);
         assert!(nodes[0].dest.is_some());
         assert!(nodes[0].open);

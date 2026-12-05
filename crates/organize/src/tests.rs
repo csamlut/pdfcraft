@@ -1017,11 +1017,13 @@ fn combining_hostile_outlines_ends_their_runs_too() {
         (&["<< /Title (A) /Parent 3 0 R /Next 6 0 R >>", "<< /Title (B) /Parent 3 0 R /Next 5 0 R >>"], "H[A,B]"),
         (&["<< /Title (A) /Parent 3 0 R /Next 99 0 R >>"], "H[A]"),
     ];
+    // A *broken link* stays graceful - the run ends where it would repeat - while the depth and node
+    // budgets refuse (a 40-level source is the coordinator's deep-source case), so nothing is lost
+    // silently and the long-standing hostile-file behaviour is kept.
     for (items, listed) in cases {
         let out = full_roundtrip(&combine(&[("H", &outline_with(items))]).unwrap());
         assert_eq!(titles(&crate::bookmarks(&out)), [listed]);
     }
-    // A bookmark whose first child is itself: nesting is cut off, so the combine still ends.
     let looped = outline_with(&["<< /Title (Self) /Parent 3 0 R /First 5 0 R >>"]);
     let out = full_roundtrip(&combine(&[("H", &looped)]).unwrap());
     assert_eq!(crate::bookmarks(&out).first().map(|b| b.title.as_str()), Some("H"));

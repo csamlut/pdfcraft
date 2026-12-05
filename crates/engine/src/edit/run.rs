@@ -19,6 +19,7 @@ pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Re
         | Edit::ReplacePages { .. }
         | Edit::SetPageBox { .. }
         | Edit::SetTransition { .. }
+        | Edit::InsertPagesFromMerged { .. }
         | Edit::InsertPagesFrom { .. }
         // "Assemble the document: insert, rotate or delete pages and create bookmarks" (Table 22).
         | Edit::AddBookmark { .. }
@@ -528,6 +529,31 @@ fn invalidate_form_script_snapshot(cx: &mut EditCtx) {
 }
 
 /// Perform an edit on a working copy (the caller discards it on error).
+/// Open `name` into `doc`, insert `pages` at `at`, and carry the file's bookmarks in under one node
+/// named after it (as Combine Files does). Returns that node's title, which the merge mode then
+/// distributes under the destination's matching parents.
+#[allow(clippy::too_many_arguments)]
+fn insert_pages_from(
+    doc: &mut pdfcraft_cos::Document,
+    name: &str,
+    bytes: &std::sync::Arc<Vec<u8>>,
+    pages: &Option<Vec<usize>>,
+    at: usize,
+    field_conflicts: pdfcraft_organize::FieldConflicts,
+    cx: &mut EditCtx,
+) -> Result<(Option<pdfcraft_cos::ObjRef>, bool), EditError> {
+    let src = crate::sources::open_source_into(name, bytes, doc)?;
+    let pages = match pages {
+        Some(p) => p.clone(),
+        None => (0..pdfcraft_organize::page_count(&src)?).collect(),
+    };
+    let title = std::path::Path::new(name).file_stem().map_or_else(|| name.to_string(), |s| s.to_string_lossy().into_owned());
+    let outcome = pdfcraft_organize::insert_file_pages(doc, &src, &title, &pages, at, field_conflicts)?;
+    cx.renamed_fields = outcome.renamed_fields;
+    invalidate_form_script_snapshot(cx);
+    Ok((outcome.bookmark, outcome.outline_truncated))
+}
+
 pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx) -> Result<(), EditError> {
     match edit {
         Edit::RotatePages { pages, degrees } => pdfcraft_organize::rotate_pages(doc, pages, *degrees)?,
@@ -559,16 +585,16 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
         Edit::SetPageBox { pages, which, spec } => pdfcraft_organize::set_page_box(doc, pages, *which, *spec)?,
         Edit::SetTransition { pages, spec } => pdfcraft_organize::set_transition(doc, pages, spec)?,
         Edit::InsertPagesFrom { name, bytes, pages, at, field_conflicts } => {
-            let src = crate::sources::open_source_into(name, bytes, doc)?;
-            let pages = match pages {
-                Some(p) => p.clone(),
-                None => (0..pdfcraft_organize::page_count(&src)?).collect(),
-            };
-            // The file's bookmarks come along under one named after it, as in Combine Files.
-            let title = std::path::Path::new(name).file_stem().map_or_else(|| name.clone(), |s| s.to_string_lossy().into_owned());
-            let outcome = pdfcraft_organize::insert_file_pages(doc, &src, &title, &pages, *at, *field_conflicts)?;
-            cx.renamed_fields = outcome.renamed_fields;
-            invalidate_form_script_snapshot(cx);
+            insert_pages_from(doc, name, bytes, pages, *at, *field_conflicts, cx)?;
+        }
+        Edit::InsertPagesFromMerged { name, bytes, pages, at, field_conflicts } => {
+            // The recovered "merge by parent level bookmarks": insert as usual, then combine the
+            // carried node's children under the destination's matching parents. One edit, one undo,
+            // and the merge writes the top level once, so nothing is rebuilt twice.
+            let (carried, truncated) = insert_pages_from(doc, name, bytes, pages, *at, *field_conflicts, cx)?;
+            if let Some(carried) = carried {
+                pdfcraft_organize::merge_parent_level_bookmarks(doc, carried, truncated)?;
+            }
         }
         Edit::AddBookmark { parent, index, title, page, left, top } => {
             pdfcraft_organize::add_bookmark_at(doc, parent, *index, title, *page, *left, *top)?;

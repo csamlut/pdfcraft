@@ -42,7 +42,9 @@ pub use outline::{
     bookmark_page, bookmarks, clear_outline_marks, delete_bookmark, move_bookmark, rename_bookmark, set_all_bookmarks_open, set_bookmark_color,
     set_bookmark_marker, set_bookmark_open, set_bookmark_page, set_bookmark_style, top_level_bookmarks,
 };
-pub use outline_io::{MAX_IMPORT_BOOKMARKS, OutlineNode, OutlineTree, import_outline, outline_tree, unmapped, view_arity};
+pub use outline_io::{
+    MAX_IMPORT_BOOKMARKS, OutlineNode, OutlineTree, import_outline, merge_parent_level_bookmarks, outline_tree, unmapped, view_arity,
+};
 pub use transition::{TRANSITION_DIRECTIONS, TRANSITION_STYLES, Transition, TransitionSpec, set_transition};
 pub use view::{InitialView, displays_doc_title, initial_view, set_initial_view};
 

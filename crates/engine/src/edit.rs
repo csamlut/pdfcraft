@@ -75,6 +75,17 @@ pub enum Edit {
         value: String,
     },
     /// Insert pages from another PDF (all pages when `pages` is `None`) at position `at`.
+    /// Insert pages from another file and **merge its parent-level bookmarks** into this document's
+    /// matching top-level ones, the recovered "merge by parent level bookmarks" mode; unmatched
+    /// incoming parents are added where the pages went.
+    InsertPagesFromMerged {
+        name: String,
+        bytes: std::sync::Arc<Vec<u8>>,
+        pages: Option<Vec<usize>>,
+        at: usize,
+        /// How a form field whose name the document already uses is kept separate.
+        field_conflicts: pdfcraft_organize::FieldConflicts,
+    },
     InsertPagesFrom {
         name: String,
         bytes: Arc<Vec<u8>>,

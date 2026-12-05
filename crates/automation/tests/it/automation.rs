@@ -10142,7 +10142,7 @@ fn bookmarks_expand_collapse_and_colour_round_trip() {
     fn collect<'a>(nodes: &'a [Value], out: &mut Vec<&'a Value>) {
         for n in nodes {
             out.push(n);
-            collect(n["children"].as_array().map_or(&[], |c| c.as_slice()), out);
+            collect(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), out);
         }
     }
 
@@ -10277,7 +10277,7 @@ fn workpaper_page_delete_rule_takes_only_what_covers_nothing() {
     fn titles_of(nodes: &[Value], out: &mut Vec<String>) {
         for n in nodes {
             out.push(n["title"].as_str().unwrap_or_default().to_string());
-            titles_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), out);
+            titles_of(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), out);
         }
     }
     let dir = workdir("page-delete-rule");
@@ -10354,7 +10354,7 @@ fn workpaper_page_delete_repoints_a_surviving_bookmark_to_its_first_surviving_pa
             if n["title"] == json!(title) {
                 return Some(n["page"].clone());
             }
-            if let Some(found) = page_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), title) {
+            if let Some(found) = page_of(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), title) {
                 return Some(found);
             }
         }
@@ -10402,7 +10402,7 @@ fn workpaper_page_delete_tolerates_repeated_page_arguments() {
             if n["title"] == json!(title) {
                 return Some(n["page"].clone());
             }
-            if let Some(found) = page_of(n["children"].as_array().map_or(&[], |c| c.as_slice()), title) {
+            if let Some(found) = page_of(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), title) {
                 return Some(found);
             }
         }
@@ -10425,6 +10425,117 @@ fn workpaper_page_delete_tolerates_repeated_page_arguments() {
     let roots = exported["bookmarks"].as_array().unwrap();
     assert_eq!(page_of(roots, "Parent"), Some(json!(3)), "old 4 is new 3, not shifted twice");
     assert_eq!(page_of(roots, "Leaf"), None, "and the leaf still went");
+}
+
+/// The recovered "merge by parent level bookmarks" mode: an incoming parent matching a destination
+/// title is moved under it with its subtree intact, unmatched ones land where their pages went, and
+/// duplicate titles are refused rather than guessed at. Nodes are relinked as real objects, so a key
+/// the `OutlineNode` model does not carry — the recovered marker — survives on both sides.
+#[test]
+fn merging_an_inserted_pdf_combines_parent_level_bookmarks_only() {
+    fn titles_of(nodes: &[Value], out: &mut Vec<String>) {
+        for n in nodes {
+            out.push(n["title"].as_str().unwrap_or_default().to_string());
+            titles_of(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), out);
+        }
+    }
+    fn children_of<'a>(nodes: &'a [Value], parent: &str) -> Vec<&'a Value> {
+        for n in nodes {
+            if n["title"] == json!(parent) {
+                return n["children"].as_array().map_or(Vec::new(), |c| c.iter().collect());
+            }
+        }
+        Vec::new()
+    }
+    fn named<'a>(nodes: &'a [Value], title: &str) -> Option<&'a Value> {
+        for n in nodes {
+            if n["title"] == json!(title) {
+                return Some(n);
+            }
+            if let Some(found) = named(n["children"].as_array().map_or(&[][..], |c| c.as_slice()), title) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let dir = workdir("insert-merge");
+    let mut a = auto(&dir);
+    let dest = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "doc_save", json!({ "doc": dest, "path": "dest.pdf" }));
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": dest, "bookmarks": [
+            { "title": "Feasibility", "page": 1, "bold": true, "children": [ { "title": "OwnChild", "page": 1 } ] },
+            { "title": "Untouched", "page": 3 },
+        ] }),
+    );
+    // A marker on a destination node: `/PDFlyerStatus`, which the merge model does not list.
+    ok(&mut a, "bookmark_mark", json!({ "doc": dest, "path": [1], "marked": true }));
+
+    let src = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": src, "bookmarks": [
+            { "title": "Feasibility", "page": 1, "children": [ { "title": "In1", "page": 1 } ] },
+            { "title": "Arrived", "page": 2 },
+        ] }),
+    );
+    ok(&mut a, "bookmark_mark", json!({ "doc": src, "path": [1, 1], "marked": true }));
+    ok(&mut a, "doc_save", json!({ "doc": src, "path": "src.pdf" }));
+    let source = std::fs::read(dir.join("src.pdf")).unwrap();
+
+    ok(&mut a, "page_insert_file", json!({ "doc": dest, "path": "src.pdf", "at": 2, "bookmarks": "merge_parent_level" }));
+    let merged = ok(&mut a, "bookmark_export", json!({ "doc": dest }));
+    let roots = merged["bookmarks"].as_array().unwrap();
+    let under = children_of(roots, "Feasibility");
+    assert_eq!(under.len(), 2, "its own child, then the matched incoming parent with its subtree: {under:?}");
+    assert_eq!(under[0]["title"], json!("OwnChild"), "the destination's own child is first and untouched");
+    assert_eq!(under[1]["title"], json!("Feasibility"), "the incoming parent itself is kept, not flattened away");
+    assert_eq!(named(roots, "In1").unwrap()["page"], json!(2), "its child followed its page to 2");
+    assert!(titles_of_tops(roots).contains(&"Arrived".to_string()), "an unmatched parent is promoted, not lost");
+    assert_eq!(named(roots, "Arrived").unwrap()["page"], json!(3), "…to where its pages went");
+    assert!(named(roots, "Untouched").is_some(), "nothing else moved");
+    assert_eq!(roots[0]["bold"], json!(true), "the destination node's own keys are kept");
+    assert_eq!(page_count(&mut a, dest), 5, "the source's two pages came in");
+
+    // Markers on *both* sides survive: the destination's through the relink, the incoming one through
+    // the carry and then the relink. A fresh clean copy counts them.
+    ok(&mut a, "doc_save", json!({ "doc": dest, "path": "merged.pdf" }));
+    let clean = ok(&mut a, "doc_clean_copy", json!({ "doc": dest, "path": "clean.pdf" }));
+    assert_eq!(clean["markers_cleared"], json!(2), "both sides are relinked, not rebuilt: {clean}");
+
+    ok(&mut a, "edit_undo", json!({ "doc": dest }));
+    assert_eq!(page_count(&mut a, dest), 3, "one undo takes the pages back");
+    let back = ok(&mut a, "bookmark_export", json!({ "doc": dest }));
+    assert_eq!(children_of(back["bookmarks"].as_array().unwrap(), "Feasibility").len(), 1, "and the tree");
+    assert_eq!(std::fs::read(dir.join("src.pdf")).unwrap(), source, "the source is never written");
+
+    // A duplicate title on the incoming side is refused, not merged into an arbitrary parent, and
+    // nothing is touched.
+    let dup = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 1, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "bookmark_import",
+        json!({ "doc": dup, "bookmarks": [ { "title": "Feasibility", "page": 1 }, { "title": "Feasibility", "page": 1 } ] }),
+    );
+    ok(&mut a, "doc_save", json!({ "doc": dup, "path": "dup.pdf" }));
+    let err = a.call("page_insert_file", &json!({ "doc": dest, "path": "dup.pdf", "at": 1, "bookmarks": "merge_parent_level" })).unwrap_err();
+    assert!(err.to_string().contains("guess"), "{err}");
+    assert_eq!(page_count(&mut a, dest), 3, "and the document is as it was");
+
+    // A file cannot be merged into itself, and the single mode still behaves as it always did.
+    let err = a.call("page_insert_file", &json!({ "doc": dup, "path": "dup.pdf", "at": 1, "bookmarks": "merge_parent_level" })).unwrap_err();
+    assert!(err.to_string().contains("itself"), "{err}");
+    ok(&mut a, "page_insert_file", json!({ "doc": dest, "path": "src.pdf", "at": 3 }));
+    let single = ok(&mut a, "bookmark_export", json!({ "doc": dest }));
+    assert!(titles_of_tops(single["bookmarks"].as_array().unwrap()).contains(&"src".to_string()), "the single mode carries one node");
+}
+
+/// The top-level titles of a tree, for the merge test.
+fn titles_of_tops(nodes: &[Value]) -> Vec<String> {
+    nodes.iter().map(|n| n["title"].as_str().unwrap_or_default().to_string()).collect()
 }
 
 #[test]

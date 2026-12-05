@@ -10,7 +10,9 @@
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString};
 
-use crate::outline::{LIST_DEPTH, children, container, recount, relink, show_children};
+use crate::outline::{
+    Bookmark, LIST_DEPTH, bookmarks, children, container, delete_bookmark, move_bookmark, recount, relink, show_children, top_level_bookmarks,
+};
 use crate::{OrganizeError, OutlineError, walk};
 
 /// Most bookmarks one import writes.
@@ -47,6 +49,113 @@ pub struct OutlineTree {
 }
 
 /// The bookmark at `path` with everything under it, or the whole outline for `[]`.
+/// Merge a freshly carried bookmark node's parent-level children into this document's matching
+/// top-level bookmarks — the recovered "Merge PDF page(s) based on parent level bookmarks" mode.
+///
+/// **Nothing is re-imported**: nodes are relinked as real objects, so a node keeps everything the
+/// `OutlineNode` model does not carry — unknown keys, a non-GoTo action, `/SE`, and subtrees deeper
+/// than the listing reaches. Only the carried node (the insert's own, empty afterwards) is removed.
+///
+/// `carried` is the title the insert gave that node. A matched incoming parent is moved *under* the
+/// destination parent with its subtree intact — our reading of "combined under the same parents",
+/// chosen because flattening its children would drop the parent's own destination.
+///
+/// Refused before anything is touched, because each is ambiguous rather than wrong:
+/// - a title that appears twice among the destination's top level, or twice among the incoming
+///   parents: which one a match means would be a guess;
+/// - nothing to merge (an incoming file with no bookmarks) is not a refusal: the carried node stays
+///   exactly as the single mode left it.
+///
+/// The first unnamed key under `root`'s subtree whose value still carries a reference, if any: the
+/// carry copied those values as they stood, so a reference would point into the source document.
+fn carried_reference_extra(doc: &Document, root: &[usize]) -> Option<String> {
+    /// Any reference anywhere inside `value`, following arrays and dictionaries.
+    fn has_ref(value: &Object) -> bool {
+        // Inspect raw values: resolving a source reference against the destination can hide it
+        // behind an unrelated object, and following cyclic dictionaries here would recurse forever.
+        match value {
+            Object::Ref(_) => true,
+            Object::Array(items) => items.iter().any(has_ref),
+            Object::Dict(dict) => dict.iter().any(|(_, v)| has_ref(v)),
+            Object::Stream(_) => true, // Extra streams need a real copier; do not transplant them.
+            _ => false,
+        }
+    }
+    const WRITTEN: [&[u8]; 10] = [b"Title", b"Parent", b"Prev", b"Next", b"First", b"Last", b"Count", b"C", b"F", b"Dest"];
+    for bookmark in bookmarks(doc).into_iter().filter(|b| b.path.starts_with(root)) {
+        let item = doc.get(bookmark.obj);
+        let Some(dict) = item.as_dict() else { continue };
+        for (key, value) in dict.iter() {
+            if WRITTEN.iter().any(|w| w == key) {
+                continue;
+            }
+            if has_ref(value) {
+                return Some(String::from_utf8_lossy(key).into_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Titles match exactly as decoded (no trimming, so distinct titles stay distinct). Refused before
+/// anything is touched: a title that appears twice among the destination's top level, or twice among
+/// the incoming parents, would make a match a guess rather than a fact.
+pub fn merge_parent_level_bookmarks(doc: &mut Document, carried: ObjRef, truncated: bool) -> Result<usize, OutlineError> {
+    if truncated {
+        return Err(OutlineError::TruncatedMergeOutline);
+    }
+    let at_of = |doc: &Document| top_level_bookmarks(doc).iter().position(|b| b.obj == carried);
+    let Some(at) = at_of(doc) else {
+        return Ok(0);
+    };
+    let carried_path = top_level_bookmarks(doc)[at].path.clone();
+    let kids: Vec<Bookmark> =
+        bookmarks(doc).into_iter().filter(|b| b.path.len() == carried_path.len() + 1 && b.path.starts_with(&carried_path)).collect();
+    if kids.is_empty() {
+        return Ok(0);
+    }
+    let tops = top_level_bookmarks(doc);
+    let dest_titles: Vec<&str> = tops.iter().filter(|b| b.obj != carried).map(|b| b.title.as_str()).collect();
+    let kid_titles: Vec<&str> = kids.iter().map(|b| b.title.as_str()).collect();
+    for (what, titles) in [("destination", &dest_titles), ("incoming", &kid_titles)] {
+        if let Some(dupe) = titles.iter().find(|t| titles.iter().filter(|o| o == t).count() > 1) {
+            return Err(OutlineError::AmbiguousMergeTitles((*what).to_string(), dupe.to_string()));
+        }
+    }
+    // The carry copies an item's unnamed keys verbatim: right for a plain value, wrong for a reference
+    // into the source file. A GoTo action is normalised away (its mapped destination speaks), but a
+    // /SE, a custom array or another action can still point at a source object, and this function
+    // relinks objects without rewriting them. Refuse rather than let a reference dangle: a labelled
+    // refusal is better than a merge that silently corrupts.
+    if let Some(key) = carried_reference_extra(doc, &carried_path) {
+        return Err(OutlineError::UnsupportedMergeExtras(key));
+    }
+
+    let mut combined = 0;
+    // Matched parents move under their destination parent, last first so the earlier kids' paths hold.
+    for kid in kids.iter().rev() {
+        let Some(target) = tops.iter().find(|b| b.obj != carried && b.title == kid.title) else {
+            continue;
+        };
+        let target_path = target.path.clone();
+        move_bookmark(doc, &kid.path, &target_path, usize::MAX)?;
+        combined += 1;
+    }
+    // The unmatched stay where the pages went: promoted to the top level at the carried node's place,
+    // which the promotions shift along, so it is found again by its object.
+    while let Some(current) = at_of(doc) {
+        let Some(path) = top_level_bookmarks(doc).get(current).map(|b| b.path.clone()) else { break };
+        let first = bookmarks(doc).into_iter().find(|b| b.path.len() == path.len() + 1 && b.path.starts_with(&path));
+        let Some(first) = first else { break };
+        move_bookmark(doc, &first.path, &[], current)?;
+    }
+    if let Some(current) = at_of(doc) {
+        delete_bookmark(doc, &[current])?;
+    }
+    recount(doc)?;
+    Ok(combined)
+}
+
 pub fn outline_tree(doc: &Document, path: &[usize]) -> Result<OutlineTree, OutlineError> {
     // A whole outline's top level sits at depth 0; a subtree's root is the bookmark at `path`.
     let base = path.len().max(1);

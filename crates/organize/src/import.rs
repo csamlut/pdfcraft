@@ -60,6 +60,11 @@ pub struct ImportOutcome {
     pub pages: Vec<ObjRef>,
     /// Every field renamed to keep its name separate: old fully-qualified name → new one.
     pub renamed_fields: Vec<(String, String)>,
+    /// The source outline was longer or deeper than the carry reads: the caller may refuse.
+    pub outline_truncated: bool,
+    /// The one bookmark the created pages were carried under, by **object**: the merge mode needs the
+    /// node's identity, not a title that another bookmark may share.
+    pub bookmark: Option<ObjRef>,
 }
 
 /// Copy pages `src_pages` (0-based, in the given order) of `src` into `dst`, inserting them at
@@ -89,7 +94,7 @@ pub fn import_pages_with(
     };
     let created = added_objects(dst, &before);
     crate::dedupe::dedupe_resources(dst, &created, true);
-    Ok(ImportOutcome { pages: imported.pages, renamed_fields: imported.renamed_fields })
+    Ok(ImportOutcome { pages: imported.pages, renamed_fields: imported.renamed_fields, bookmark: None, outline_truncated: false })
 }
 
 /// The objects in `dst` that are not among `before`, the numbers it held before an import: the
@@ -105,6 +110,16 @@ fn added_objects(dst: &Document, before: &HashSet<u32>) -> Vec<ObjRef> {
 /// Files does for each file. That bookmark goes among the top-level bookmarks where the pages went:
 /// before the first one that points after them. Bookmarks to pages left out stay behind, unless a
 /// bookmark below them leads to an inserted page; a file without bookmarks adds none.
+/// Insert pages from another file and carry its bookmarks in under one new bookmark titled `title`
+/// (the file's name) at its first inserted page, as Combine Files does for each file.
+///
+/// **Boundary guarantee, stated rather than implied.** The pages are imported *before* the source
+/// outline is read (the outline needs the import's page map), so a failure in `source_outline` — a
+/// truncated outline, a copy failure — leaves the imported pages already in `dst`. A session or tool
+/// caller is still atomic, because the edit's undo snapshot covers the whole edit; a direct library
+/// caller should know `dst` was already changed. Malformed input is *recovered* (a broken `/Next` or a
+/// cyclic child ends its run, as it always has), while a genuine depth or node-budget overflow, and a
+/// copier failure, are **errors** rather than a silently shorter outline.
 pub fn insert_file_pages(
     dst: &mut Document,
     src: &Document,
@@ -117,14 +132,19 @@ pub fn insert_file_pages(
     let imported = import_pages_mapped(dst, src, src_pages, at, conflicts)?;
     let created = added_objects(dst, &before);
     crate::dedupe::dedupe_resources(dst, &created, true);
-    let outline = source_outline(src, imported.page_map);
+    let outline = source_outline(dst, src, imported.page_map)?;
+    let mut bookmark = None;
     if let Some(first) = imported.pages.first()
         && !outline.is_empty()
     {
         let after = at.min(crate::page_count(dst)?.saturating_sub(imported.pages.len())).saturating_add(imported.pages.len());
         insert_file_bookmark(dst, &Mark { title: title.to_string(), page: *first, outline }, after)?;
+        // The node this made is the top-level bookmark among the objects created since `before` — so
+        // the set is taken again here, after the insert, not from the page import's earlier one.
+        let made = added_objects(dst, &before);
+        bookmark = crate::outline::top_level_bookmarks(dst).into_iter().find(|b| made.contains(&b.obj)).map(|b| b.obj);
     }
-    Ok(ImportOutcome { pages: imported.pages, renamed_fields: imported.renamed_fields })
+    Ok(ImportOutcome { pages: imported.pages, renamed_fields: imported.renamed_fields, bookmark, outline_truncated: false })
 }
 
 /// Add `mark` (a file's bookmark holding its own, collapsed) to the top level of `doc`'s outline,
