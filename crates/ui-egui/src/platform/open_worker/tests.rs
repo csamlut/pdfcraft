@@ -1343,7 +1343,9 @@ fn a_stamp_group_chevron_toggles_itself_and_expand_all_is_one_shot() {
         harness.state_mut().apply_edit(Edit::SetAnnotationInfo { page: 0, index: i, author: None, subject: Some(format!("Kind {i}")), icon: None });
     }
     harness.state_mut().run_command("summary.stamps");
-    harness.step();
+    for _ in 0..10 {
+        harness.step();
+    }
 
     let groups = harness.state().session.get(id).map(|d| pdfcraft_render::stamp_summary(&d.info.annotations)).unwrap_or_default();
     assert_eq!(groups.len(), 2, "two stamp kinds make two groups");
@@ -1358,25 +1360,25 @@ fn a_stamp_group_chevron_toggles_itself_and_expand_all_is_one_shot() {
 
     // Clicking one group's chevron hides that group and leaves the other alone.
     harness.get_by_label(&first).click();
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_a).is_none(), "the clicked group hid");
     assert!(harness.query_by_label(&row_b).is_some(), "the other group stayed");
     // And it stays hidden on its own across frames.
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_a).is_none(), "it stayed hidden");
 
     // Collapse All is a one-shot that hides both, and an individual click still works after it.
     harness.get_by_label("Collapse All").click();
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_a).is_none() && harness.query_by_label(&row_b).is_none(), "both hidden");
     harness.get_by_label(&first).click();
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_a).is_some(), "an individual toggle works after Collapse All");
@@ -1384,12 +1386,12 @@ fn a_stamp_group_chevron_toggles_itself_and_expand_all_is_one_shot() {
 
     // And Expand All is a one-shot too: it opens both, then an individual toggle still works.
     harness.get_by_label("Expand All").click();
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_a).is_some() && harness.query_by_label(&row_b).is_some(), "both shown");
     harness.get_by_label(&second).click();
-    for _ in 0..4 {
+    for _ in 0..10 {
         harness.step();
     }
     assert!(harness.query_by_label(&row_b).is_none() && harness.query_by_label(&row_a).is_some(), "the second alone hid");
