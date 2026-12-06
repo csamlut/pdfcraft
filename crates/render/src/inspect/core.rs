@@ -350,6 +350,16 @@ impl<'a> Inspector<'a> {
         }
     }
 
+    /// [`Self::text`] without the trim, so a value keeps its own whitespace and a present-but-empty
+    /// string stays `Some("")`; the raw readers keep their own `\0` stripping for parity.
+    pub(super) fn text_raw(&self, d: &Dictionary, key: &[u8]) -> Option<String> {
+        match self.resolve(d.get(key).ok()?) {
+            Object::String(bytes, _) => Some(text_string(bytes).trim_matches('\0').to_owned()),
+            Object::Name(n) => Some(String::from_utf8_lossy(n).into_owned()),
+            _ => None,
+        }
+    }
+
     pub(super) fn text(&self, d: &Dictionary, key: &[u8]) -> Option<String> {
         // Typewriter outer whitespace belongs to the text (keep in step with annot's summaries).
         let s = if key == b"Contents"

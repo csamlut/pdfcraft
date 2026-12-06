@@ -104,7 +104,68 @@ pub fn show(app: &mut SamlutPdfApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     app.show_script_dialog(ctx);
 }
+/// One row of the Note Summary: what the recovered action lists - page, author and the whole content -
+/// with its kind from the shared classification.
+#[derive(Debug)]
+pub(crate) struct NoteRow {
+    pub page: usize,
+    pub author: String,
+    pub contents: String,
+    pub kind: &'static str,
+    pub rect: [f32; 4],
+}
 
+/// The rows the Note Summary shows. Text and FreeText only, so a stamp or a highlight is not a note;
+/// the kind comes from the shared rule and the values are the raw ones, as the tool uses.
+pub(crate) fn note_summary_rows(info: &pdfcraft_render::DocInfo) -> Vec<NoteRow> {
+    // The rect is shown-space, as the comments panel passes to `Nav::Flash`, so a rotated page still
+    // focuses the right place.
+    info.annotations
+        .iter()
+        .filter(|a| matches!(a.subtype.as_str(), "Text" | "FreeText"))
+        .map(|a| {
+            let (kind, _) = pdfcraft_render::classify_note(a.subject.as_deref().unwrap_or_default());
+            NoteRow {
+                page: a.page,
+                author: a.author_raw.clone().unwrap_or_else(|| "(unknown)".into()),
+                contents: a.contents_raw.clone().unwrap_or_default(),
+                kind,
+                rect: a.shown_rect(info.pages.get(a.page).map_or(0, |p| p.rotation)),
+            }
+        })
+        .collect()
+}
+
+/// The Note Summary window: the recovered dialog's list, with a click going to the page. Tool-only
+/// delivery is the `summary_notes` tool; this is the accessible route to the same shared work.
+fn note_summary(app: &mut SamlutPdfApp, ctx: &egui::Context) {
+    let mut open = app.note_summary_open;
+    let mut go: Option<(usize, [f32; 4])> = None;
+    egui::Window::new(tl!("Note Summary")).open(&mut open).resizable(true).default_width(460.0).show(ctx, |ui| {
+        let Some((_, id)) = app.active_ids() else {
+            ui.label(tl!("Open a document first"));
+            return;
+        };
+        let rows = app.session.get(id).map(|d| note_summary_rows(&d.info)).unwrap_or_default();
+        if rows.is_empty() {
+            ui.label(tl!("No notes or calculator tapes"));
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for row in &rows {
+                let label = format!("[{}] page {} - {} - {}", row.kind, row.page + 1, row.author, row.contents);
+                if ui.selectable_label(false, label).clicked() {
+                    go = Some((row.page, row.rect));
+                }
+            }
+        });
+    });
+    app.note_summary_open = open;
+    if let Some((page, rect)) = go {
+        app.flash_page(page, rect);
+    }
+}
+/// Draw the active modal dialog and apply the action the user chose.
 /// Draw the active modal dialog and apply the action the user chose.
 fn dialogs(app: &mut SamlutPdfApp, ctx: &egui::Context) {
     password(app, ctx);
@@ -113,6 +174,7 @@ fn dialogs(app: &mut SamlutPdfApp, ctx: &egui::Context) {
     remote_link_prompt(app, ctx);
     full_screen_prompt(app, ctx);
     crate::updates::dialog(app, ctx);
+    note_summary(app, ctx);
     if app.dialog != Some(Dialog::WordCount) {
         app.word_count_draft.cancel();
     }

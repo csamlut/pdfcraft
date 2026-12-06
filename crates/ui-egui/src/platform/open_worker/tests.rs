@@ -1204,3 +1204,50 @@ fn the_panel_split_refuses_a_one_page_bookmark_and_a_parent_with_children() {
     harness.state_mut().run_command("edit.undo");
     assert_eq!(titles(&harness), ["A", "B", "C"], "one undo takes the sibling back");
 }
+
+/// The Note Summary window's own route: the command opens it, and the rows it shows come from the same
+/// shared classification as the tool - Text and FreeText only, a present-but-empty author kept apart
+/// from a missing one, and the whole raw content.
+#[test]
+fn the_note_summary_command_opens_and_its_rows_share_the_tool_rules() {
+    use pdfcraft_render::Annotation;
+    let a = fixture(1);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("note-summary-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    assert!(!harness.state().note_summary_open);
+    harness.state_mut().run_command("summary.notes");
+    assert!(harness.state().note_summary_open, "the command opens the window");
+
+    let row = |subtype: &str, subject: Option<&str>, author_raw: Option<&str>, contents_raw: Option<&str>| Annotation {
+        page: 1,
+        subtype: subtype.into(),
+        subject: subject.map(str::to_owned),
+        author_raw: author_raw.map(str::to_owned),
+        contents_raw: contents_raw.map(str::to_owned),
+        ..Default::default()
+    };
+    let info = pdfcraft_render::DocInfo {
+        annotations: vec![
+            row("Text", Some("Sticky Note: keep"), Some("Ada"), Some("line\n")),
+            row("FreeText", Some("Calculator Tape: 1+2"), None, Some("tape")),
+            row("FreeText", Some("Status:Reviewed"), Some(""), Some("unprefixed")),
+            row("Stamp", Some("Status:Reviewed"), Some("Bo"), Some("not a note")),
+        ],
+        ..Default::default()
+    };
+    let rows = crate::dialogs::note_summary_rows(&info);
+    assert_eq!(rows.len(), 3, "a stamp is not a note: {rows:?}",);
+    assert_eq!(rows[0].kind, "note");
+    assert_eq!(rows[1].kind, "tape");
+    assert_eq!(rows[2].kind, "unknown");
+    assert_eq!(rows[0].contents, "line\n", "the raw content is kept");
+    assert_eq!(rows[1].author, "(unknown)", "a missing author is named");
+    assert_eq!(rows[2].author, "", "a present-but-empty author stays empty");
+}

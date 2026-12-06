@@ -320,6 +320,8 @@ pub struct SamlutPdfApp {
     /// Tools side and pane widths; which panes are open is `left_open` and `right`.
     pub side_panels: side_panels::SidePanels,
     pub session: Session,
+    /// The Note Summary dialog is open (`summary.notes`): the recovered action as our own window.
+    pub note_summary_open: bool,
 
     /// The interface language signature status captions were last drawn in.
     pub(crate) status_captions_lang: Option<i18n::Lang>,

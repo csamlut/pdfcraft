@@ -491,15 +491,7 @@ pub fn right_panel(app: &mut SamlutPdfApp, ui: &mut egui::Ui) {
                 app.open_remote_link(source, file, destination);
             }
         }
-        Some(Nav::Flash(p, r)) => {
-            let v = &mut app.views[index];
-            if let Some(doc) = app.session.get(id) {
-                v.reveal_rect(p, r, &doc.info);
-            } else {
-                v.go_to_page(p);
-            }
-            v.flash = Some((p, r, 0.0));
-        }
+        Some(Nav::Flash(p, r)) => app.flash_page(p, r),
         None => {}
     }
 }

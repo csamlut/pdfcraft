@@ -69,6 +69,7 @@ impl SamlutPdfApp {
         Self {
             panes: Default::default(),
             session: Session::new(),
+            note_summary_open: false,
             status_captions_lang: None,
             views: Vec::new(),
             closed_tabs: Vec::new(),

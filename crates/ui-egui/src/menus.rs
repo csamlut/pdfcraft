@@ -200,6 +200,7 @@ const PAGES: &[&str] = &[
     "page.properties",
     SEP,
     "bookmark.add",
+    "summary.notes",
     "bookmark.from_structure",
     "bookmark.from_text_styles",
 ];

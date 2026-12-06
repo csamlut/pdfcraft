@@ -331,11 +331,15 @@ pub struct OutlineItem {
     pub bold: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Annotation {
     pub page: usize,
     pub subtype: String,
     pub author: Option<String>,
+    /// `/Contents` and `/T` as written: no trimming, and a present-but-empty value stays `Some("")`,
+    /// which the recovered Note Summary needs to tell from an absent one.
+    pub contents_raw: Option<String>,
+    pub author_raw: Option<String>,
     /// `/Subj`: what the note *is* (its subject line). The recovered Note Summary tells a note from
     /// a calculator tape by its observed prefix, so it must not be flattened into the contents.
     pub subject: Option<String>,
@@ -891,6 +895,8 @@ mod review_state_tests {
                 subtype: "Text".into(),
                 author: Some(author.into()),
                 subject: None,
+                contents_raw: None,
+                author_raw: None,
                 contents: None,
                 modified: None,
                 name: Some(nm.into()),

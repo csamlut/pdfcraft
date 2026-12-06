@@ -951,22 +951,9 @@ mod tests {
     }
 }
 
-/// What a note is, from the OBSERVED `/Subj` prefixes — the recovered classification in the plan's
-/// step 10 and the sibling's NoteSummary model. A FreeText whose subject matches neither prefix is
-/// reported as unknown rather than guessed at, and the tape's opaque blob is not decoded.
-fn classify_note(subject: &str) -> (&'static str, bool) {
-    if subject.starts_with("Sticky Note:") {
-        ("note", true)
-    } else if subject.starts_with("Calculator Tape:") {
-        ("tape", true)
-    } else {
-        ("unknown", false)
-    }
-}
-
 #[cfg(test)]
 mod note_summary_tests {
-    use super::classify_note;
+    use pdfcraft_render::classify_note;
 
     #[test]
     fn the_subject_prefixes_decide_a_note_a_tape_or_nothing() {
@@ -1002,9 +989,9 @@ impl Automation {
         let (mut notes, mut tapes, mut unknown) = (0usize, 0usize, 0usize);
         for c in &all {
             let subject = c.subject.clone().unwrap_or_default();
-            let (kind, known) = classify_note(&subject);
+            let (kind, known) = pdfcraft_render::classify_note(&subject);
             // A missing author is "(unknown)"; an author that is present but empty stays empty.
-            let author = c.author.clone().unwrap_or_else(|| "(unknown)".into());
+            let author = c.author_raw.clone().unwrap_or_else(|| "(unknown)".into());
             match (kind, known) {
                 ("note", _) => notes += 1,
                 ("tape", _) => tapes += 1,
@@ -1013,7 +1000,7 @@ impl Automation {
             entries.push(json!({
                 "page": c.page + 1,
                 "author": author,
-                "contents": c.contents,
+                "contents": c.contents_raw.clone().unwrap_or_default(),
                 "type": c.subtype,
                 "kind": kind,
             }));

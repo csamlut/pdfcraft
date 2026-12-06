@@ -29,6 +29,7 @@ mod model;
 mod navigation;
 mod resources;
 
+pub use annotations::classify_note;
 #[cfg(test)]
 use annotations::{MAX_ANNOTATION_BYTES, MAX_LINK_ATTACHMENT_TEXT_BYTES, MAX_REMOTE_FILE_SPEC_BYTES, retained};
 use core::Inspector;

@@ -1261,6 +1261,19 @@ fn is_form_edit(edit: &Edit) -> bool {
 }
 
 impl SamlutPdfApp {
+    /// Show `page` and flash `rect` on it: what a bookmark, a comment and the Note Summary all do, so
+    /// the effect lives once.
+    pub(crate) fn flash_page(&mut self, page: usize, rect: [f32; 4]) {
+        let Some((index, id)) = self.active_ids() else { return };
+        let v = &mut self.views[index];
+        if let Some(doc) = self.session.get(id) {
+            v.reveal_rect(page, rect, &doc.info);
+        } else {
+            v.go_to_page(page);
+        }
+        v.flash = Some((page, rect, 0.0));
+    }
+
     /// Carry out a Bookmarks-panel action as an undoable edit.
     pub fn bookmark_action(&mut self, action: crate::panels::BmAction) {
         use crate::panels::BmAction as A;

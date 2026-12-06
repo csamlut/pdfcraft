@@ -53,8 +53,21 @@ fn drawn_color(c: &[Object]) -> Option<[f32; 3]> {
 }
 
 /// The bytes a listed annotation keeps.
+/// What a note is, from the OBSERVED `/Subj` prefixes: the recovered classification the plan and the
+/// sibling's NoteSummary model state. An unmatched subject is `unknown` rather than guessed, and the
+/// tape's opaque blob is not decoded. Shared, so the tool and the GUI cannot drift.
+pub fn classify_note(subject: &str) -> (&'static str, bool) {
+    if subject.starts_with("Sticky Note:") {
+        ("note", true)
+    } else if subject.starts_with("Calculator Tape:") {
+        ("tape", true)
+    } else {
+        ("unknown", false)
+    }
+}
+
 pub(super) fn retained(a: &Annotation) -> usize {
-    let text = [&a.author, &a.subject, &a.contents, &a.modified, &a.name, &a.in_reply_to, &a.state, &a.intent];
+    let text = [&a.author, &a.author_raw, &a.contents_raw, &a.subject, &a.contents, &a.modified, &a.name, &a.in_reply_to, &a.state, &a.intent];
     text.into_iter()
         .map(|t| t.as_ref().map_or(0, String::len))
         .chain([
@@ -251,6 +264,8 @@ impl<'a> Inspector<'a> {
                 subtype,
                 author: self.text(d, b"T"),
                 subject: self.text(d, b"Subj"),
+                contents_raw: self.text_raw(d, b"Contents"),
+                author_raw: self.text_raw(d, b"T"),
                 // Acrobat ends lines with CR, which the interface would draw as nothing (keep
                 // in step with `pdfcraft_annot::summaries`).
                 contents: self.text(d, b"Contents").map(|s| s.replace("\r\n", "\n").replace('\r', "\n")),

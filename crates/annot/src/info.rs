@@ -19,6 +19,9 @@ pub struct Summary {
     pub author: Option<String>,
     /// `/Subj`: what the annotation is, which the recovered Note Summary classifies by prefix.
     pub subject: Option<String>,
+    /// `/Contents` and `/T` as written, for the summary path: see [`text_raw`].
+    pub contents_raw: Option<String>,
+    pub author_raw: Option<String>,
     pub contents: Option<String>,
     /// `/M` as written (a PDF date string).
     pub modified: Option<String>,
@@ -99,6 +102,19 @@ pub(crate) fn popup_info(doc: &Document, own: Option<ObjRef>, annot: &Dict) -> O
     }
     let open = p.get(b"Open").map(|o| doc.resolve(o)).is_some_and(|o| matches!(&*o, Object::Bool(true)));
     Some(PopupInfo { rect: [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)], open })
+}
+
+/// [`text_value`] without its normalisation, for the paths that must keep a value exactly as written:
+/// no trimming, and a present-but-empty string stays `Some("")` so it can be told from an absent one.
+/// The ordinary comment listing keeps using [`text_value`], so unrelated normalisation is unchanged.
+pub fn text_raw(doc: &Document, d: &Dict, key: &[u8]) -> Option<String> {
+    let o = doc.resolve(d.get(key)?);
+    let s = match &*o {
+        Object::String(s) => s.to_text(),
+        Object::Name(n) => String::from_utf8_lossy(n).into_owned(),
+        _ => return None,
+    };
+    Some(s.trim_matches('\0').to_owned())
 }
 
 pub fn text_value(doc: &Document, d: &Dict, key: &[u8]) -> Option<String> {
@@ -228,6 +244,8 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 index,
                 subtype,
                 author: text_value(doc, d, b"T"),
+                contents_raw: text_raw(doc, d, b"Contents"),
+                author_raw: text_raw(doc, d, b"T"),
                 subject: text_value(doc, d, b"Subj"),
                 // Acrobat ends lines with CR, which the interface would draw as nothing (keep in
                 // step with `pdfcraft_render::inspect`).

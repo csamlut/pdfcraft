@@ -15601,11 +15601,51 @@ fn a_note_summary_lists_notes_and_tapes_and_keeps_the_whole_text() {
     // `comment_add author: ""` writes no /T at all, so this is the MISSING-author case: it reads
     // "(unknown)" rather than blank. (A present-but-empty /T is not reproducible this way.)
     assert_eq!(entries[2]["author"], json!("(unknown)"), "a missing author is named, not blank");
-    // NOT claimed yet: a raw `/T ()` is normalised to none too, so it also reads "(unknown)".
+    // The summary reads /T raw, so a raw /T () would stay empty; `comment_add author: ""` writes no /T
+    // at all, which is why this fixture is the missing case.
     assert_eq!(entries[0]["author"], json!("Ada"));
     // The page argument narrows the list.
     // `page` is ours, not the dialog`s: it narrows the list to one page.
     let one = ok(&mut a, "summary_notes", json!({ "doc": doc, "page": 1 }));
     assert_eq!(one["entries"].as_array().unwrap().len(), 1);
     assert_eq!(one["entries"][0]["page"], json!(1));
+}
+
+/// The raw path is the summary's alone: `comment_list` keeps its normalized, nullable values while
+/// `summary_notes` keeps the bytes as written. A trailing newline and the author make both visible.
+#[test]
+fn the_summary_keeps_raw_values_while_comment_list_stays_normalized() {
+    let dir = workdir("raw-vs-normalized");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 1, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 1, "type": "note", "at": [20, 20], "contents": "line\n", "author": "Ada", "subj": "Sticky Note: keep" }),
+    );
+
+    let listed = ok(&mut a, "comment_list", json!({ "doc": doc }));
+    let entry = &listed["comments"][0];
+    assert_eq!(entry["contents"], json!("line"), "comment_list stays normalized: no trailing newline");
+    assert_eq!(entry["author"], json!("Ada"));
+
+    let summary = ok(&mut a, "summary_notes", json!({ "doc": doc }));
+    assert_eq!(summary["entries"][0]["contents"], json!("line\n"), "the summary keeps the raw value");
+    assert_eq!(summary["entries"][0]["kind"], json!("note"));
+}
+
+/// The command bridge reaches the tool: `summary.notes` is the app's command and `summary_notes` is the
+/// headless tool, joined by the tool's own `.cmd(...)` mapping.
+#[test]
+fn the_summary_notes_tool_is_reachable_by_its_command() {
+    let dir = workdir("note-summary-command");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 1, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(&mut a, "comment_add", json!({ "doc": doc, "page": 1, "type": "note", "at": [20, 20], "contents": "x", "subj": "Sticky Note: c" }));
+
+    let listed = ok(&mut a, "command_list", json!({}));
+    assert!(listed.to_string().contains("summary.notes"), "the command is listed");
+
+    let out = ok(&mut a, "command_run", json!({ "id": "summary.notes", "params": { "doc": doc } }));
+    assert_eq!(out["notes"], json!(1), "the command reaches the tool: {out}");
 }

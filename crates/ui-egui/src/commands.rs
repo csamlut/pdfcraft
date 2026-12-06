@@ -403,6 +403,7 @@ impl SamlutPdfApp {
                     self.dialog = Some(Dialog::PageProps);
                 }
             }
+            "summary.notes" => self.note_summary_open = true,
             "bookmark.add" => self.bookmark_action(crate::panels::BmAction::New),
             "bookmark.from_structure" => self.bookmark_action(crate::panels::BmAction::FromStructure),
             "bookmark.from_text_styles" => self.bookmark_action(crate::panels::BmAction::FromTextStyles),
