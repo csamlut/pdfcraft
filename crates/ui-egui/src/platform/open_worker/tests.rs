@@ -1292,7 +1292,7 @@ fn the_stamp_summary_command_opens_and_exports_the_shared_rows() {
 /// the document itself. Both paths are canonicalized, so `./name` and `name` are one file.
 #[test]
 fn the_stamp_export_guard_recognises_an_alias_of_the_document() {
-    let dir = std::env::temp_dir().join(format!("stamp-guard-{}", std::process::id()));
+    // Unique per test thread: two runs in one process must not share the alias fixture.
     std::fs::create_dir_all(&dir).unwrap();
     let real = dir.join("stamps-src.pdf");
     std::fs::write(&real, b"x").unwrap();
