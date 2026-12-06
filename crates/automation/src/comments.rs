@@ -177,7 +177,11 @@ impl Automation {
 
     pub(crate) fn comment_list(&self, a: &Args) -> Result<Value> {
         let doc = self.doc(a)?;
-        let only = a.opt_int("page")?.map(|p| (p.max(1) - 1) as usize);
+        let only = match a.opt_int("page")? {
+            None => None,
+            Some(p) if p < 1 => return Err(ToolError::InvalidArgs("page must be 1 or more".into())),
+            Some(p) => Some((p - 1) as usize),
+        };
         let all = self.comments(a)?;
         // A group (`/RT /Group`, ISO 32000-2 §12.5.6.2) lists as its primary, with the primary's
         // attributes: the subordinates are neither comments nor replies, only its `group`.
@@ -944,5 +948,76 @@ mod tests {
         assert_eq!(parse_color("black").unwrap(), [0.0, 0.0, 0.0]);
         assert!(parse_color("#12").is_err() && parse_color("chartreuse").is_err());
         assert_eq!(hex([1.0, 0.5, 0.0]), "#FF8000");
+    }
+}
+
+/// What a note is, from the OBSERVED `/Subj` prefixes — the recovered classification in the plan's
+/// step 10 and the sibling's NoteSummary model. A FreeText whose subject matches neither prefix is
+/// reported as unknown rather than guessed at, and the tape's opaque blob is not decoded.
+fn classify_note(subject: &str) -> (&'static str, bool) {
+    if subject.starts_with("Sticky Note:") {
+        ("note", true)
+    } else if subject.starts_with("Calculator Tape:") {
+        ("tape", true)
+    } else {
+        ("unknown", false)
+    }
+}
+
+#[cfg(test)]
+mod note_summary_tests {
+    use super::classify_note;
+
+    #[test]
+    fn the_subject_prefixes_decide_a_note_a_tape_or_nothing() {
+        assert_eq!(classify_note("Sticky Note: check the footer"), ("note", true));
+        assert_eq!(classify_note("Calculator Tape: 1+2"), ("tape", true));
+        // Neither prefix is a guess: the recovered model reports it as unknown.
+        assert_eq!(classify_note("Status:Reviewed"), ("unknown", false));
+        assert_eq!(classify_note(""), ("unknown", false));
+    }
+}
+
+impl Automation {
+    /// The recovered **Note Summary** (plan §2.4 step 10, `[H:Note_Summary]`): a complete list of the
+    /// notes and calculator tapes in the file - content, page and author - which the dialog shows and a
+    /// click follows. Classification is the OBSERVED `/Subj` prefix, so an unmatched subject is reported
+    /// as unknown rather than guessed (the tape's blob is not decoded); an absent author is "(unknown)".
+    /// The sibling model's caps are REFUSALS, not clips: the whole text or nothing.
+    ///
+    /// Exporting the list to a file is deliberately not claimed: the help does not document it.
+    pub(crate) fn summary_notes(&mut self, a: &Args) -> Result<Value> {
+        // Only the two kinds the recovered action lists. `self.comments` returns every annotation but
+        // Popup, so a stamp, a highlight or an ink mark must not become an "unknown note".
+        // `page` is ours, not the dialog`s: the dialog lists the whole file, and narrowing is a useful
+        // convenience rather than a claim about it.
+        let only = match a.opt_int("page")? {
+            None => None,
+            Some(p) if p < 1 => return Err(ToolError::InvalidArgs("page must be 1 or more".into())),
+            Some(p) => Some((p - 1) as usize),
+        };
+        let all: Vec<_> =
+            self.comments(a)?.into_iter().filter(|c| matches!(c.subtype.as_str(), "Text" | "FreeText") && only.is_none_or(|p| c.page == p)).collect();
+        let mut entries = Vec::with_capacity(all.len());
+        let (mut notes, mut tapes, mut unknown) = (0usize, 0usize, 0usize);
+        for c in &all {
+            let subject = c.subject.clone().unwrap_or_default();
+            let (kind, known) = classify_note(&subject);
+            // A missing author is "(unknown)"; an author that is present but empty stays empty.
+            let author = c.author.clone().unwrap_or_else(|| "(unknown)".into());
+            match (kind, known) {
+                ("note", _) => notes += 1,
+                ("tape", _) => tapes += 1,
+                _ => unknown += 1,
+            }
+            entries.push(json!({
+                "page": c.page + 1,
+                "author": author,
+                "contents": c.contents,
+                "type": c.subtype,
+                "kind": kind,
+            }));
+        }
+        Ok(json!({ "entries": entries, "notes": notes, "tapes": tapes, "unknown": unknown }))
     }
 }

@@ -336,6 +336,9 @@ pub struct Annotation {
     pub page: usize,
     pub subtype: String,
     pub author: Option<String>,
+    /// `/Subj`: what the note *is* (its subject line). The recovered Note Summary tells a note from
+    /// a calculator tape by its observed prefix, so it must not be flattened into the contents.
+    pub subject: Option<String>,
     pub contents: Option<String>,
     pub modified: Option<String>,
     /// `/NM` of this annotation, and of the one it replies to (`/IRT`).
@@ -887,6 +890,7 @@ mod review_state_tests {
                 page: 0,
                 subtype: "Text".into(),
                 author: Some(author.into()),
+                subject: None,
                 contents: None,
                 modified: None,
                 name: Some(nm.into()),

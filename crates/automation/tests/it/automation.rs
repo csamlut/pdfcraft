@@ -15558,3 +15558,54 @@ fn doc_clean_copy_preserves_the_source_through_dispatch() {
     assert!(!dir.join("clean2.pdf").exists(), "refused dirty: nothing written");
     assert_eq!(std::fs::read(&src).unwrap(), before, "dirty refusal: the source is untouched");
 }
+
+/// The recovered Note Summary: notes and calculator tapes only (a highlight is not a note), kinds from
+/// the observed `/Subj` prefix, the whole Unicode/multiline text kept, and a missing author named
+/// "(unknown)" rather than left blank.
+#[test]
+fn a_note_summary_lists_notes_and_tapes_and_keeps_the_whole_text() {
+    let dir = workdir("note-summary");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 2, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 1, "type": "note", "at": [20, 20], "contents": "first\nsecond \u{00fc}n\u{00ef}code", "author": "Ada", "subj": "Sticky Note: check" }),
+    );
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 2, "type": "note", "at": [30, 30], "contents": "1+2", "author": "Bo", "subj": "Calculator Tape: tape" }),
+    );
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 2, "type": "note", "at": [40, 40], "contents": "no author", "author": "", "subj": "Status:Reviewed" }),
+    );
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 2, "type": "highlight", "at": [50, 50], "contents": "a highlight", "quads": [[50, 50, 90, 50, 50, 70, 90, 70]] }),
+    );
+
+    let out = ok(&mut a, "summary_notes", json!({ "doc": doc }));
+    let entries = out["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 3, "a highlight is not a note: {out}");
+    assert_eq!(out["notes"], json!(1));
+    assert_eq!(out["tapes"], json!(1));
+    assert_eq!(out["unknown"], json!(1));
+    assert_eq!(entries[1]["kind"], json!("tape"), "the Calculator Tape prefix decides");
+    assert_eq!(entries[2]["kind"], json!("unknown"), "an unprefixed subject is unknown, not guessed");
+    assert!(entries[0]["contents"].as_str().unwrap().contains('\n'), "the whole text is kept");
+    assert!(entries[0]["contents"].as_str().unwrap().contains('\u{00fc}'), "unicode kept");
+    // `comment_add author: ""` writes no /T at all, so this is the MISSING-author case: it reads
+    // "(unknown)" rather than blank. (A present-but-empty /T is not reproducible this way.)
+    assert_eq!(entries[2]["author"], json!("(unknown)"), "a missing author is named, not blank");
+    // NOT claimed yet: a raw `/T ()` is normalised to none too, so it also reads "(unknown)".
+    assert_eq!(entries[0]["author"], json!("Ada"));
+    // The page argument narrows the list.
+    // `page` is ours, not the dialog`s: it narrows the list to one page.
+    let one = ok(&mut a, "summary_notes", json!({ "doc": doc, "page": 1 }));
+    assert_eq!(one["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(one["entries"][0]["page"], json!(1));
+}

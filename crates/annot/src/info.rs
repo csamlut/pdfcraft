@@ -17,6 +17,8 @@ pub struct Summary {
     pub index: usize,
     pub subtype: String,
     pub author: Option<String>,
+    /// `/Subj`: what the annotation is, which the recovered Note Summary classifies by prefix.
+    pub subject: Option<String>,
     pub contents: Option<String>,
     /// `/M` as written (a PDF date string).
     pub modified: Option<String>,
@@ -226,6 +228,7 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 index,
                 subtype,
                 author: text_value(doc, d, b"T"),
+                subject: text_value(doc, d, b"Subj"),
                 // Acrobat ends lines with CR, which the interface would draw as nothing (keep in
                 // step with `pdfcraft_render::inspect`).
                 contents: text_value(doc, d, b"Contents").map(|s| s.replace("\r\n", "\n").replace('\r', "\n")),
