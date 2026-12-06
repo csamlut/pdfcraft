@@ -1293,6 +1293,7 @@ fn the_stamp_summary_command_opens_and_exports_the_shared_rows() {
 #[test]
 fn the_stamp_export_guard_recognises_an_alias_of_the_document() {
     // Unique per test thread: two runs in one process must not share the alias fixture.
+    let dir = std::env::temp_dir().join(format!("stamp-guard-{}-{:?}", std::process::id(), std::thread::current().id()));
     std::fs::create_dir_all(&dir).unwrap();
     let real = dir.join("stamps-src.pdf");
     std::fs::write(&real, b"x").unwrap();
