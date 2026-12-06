@@ -66,6 +66,57 @@ pub fn classify_note(subject: &str) -> (&'static str, bool) {
     }
 }
 
+/// One stamp occurrence: the page, when, and who applied it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StampOccurrence {
+    pub page: usize,
+    pub date: String,
+    pub author: String,
+}
+
+/// A stamp name and every place it was used, in first-seen order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StampGroup {
+    pub name: String,
+    pub occurrences: Vec<StampOccurrence>,
+}
+
+/// The recovered Stamp Summary's groups, from a document's annotations. Stamps only.
+///
+/// The group KEY is **our inferred convention**: the observed subject, else the annotation name. The
+/// sibling model leaves its key its own, and an annotation's `/NM` is an ID rather than the stamp's
+/// appearance `/Name`, so this is labelled rather than claimed as recovered.
+pub fn stamp_summary(annotations: &[Annotation]) -> Vec<StampGroup> {
+    let mut groups: Vec<StampGroup> = Vec::new();
+    for a in annotations.iter().filter(|a| a.subtype == "Stamp") {
+        let name = a.subject.clone().filter(|s| !s.trim().is_empty()).or_else(|| a.name.clone()).unwrap_or_else(|| "(unnamed)".into());
+        let occ = StampOccurrence {
+            page: a.page,
+            date: a.modified.clone().unwrap_or_default(),
+            author: a.author_raw.clone().unwrap_or_else(|| "(unknown)".into()),
+        };
+        match groups.iter_mut().find(|g| g.name == name) {
+            Some(g) => g.occurrences.push(occ),
+            None => groups.push(StampGroup { name, occurrences: vec![occ] }),
+        }
+    }
+    groups
+}
+
+/// The list as the recovered Export writes it: the groups and every occurrence, in order. Shared, so
+/// the tool's file and the GUI's export cannot drift; the exact layout is ours, not vendor-confirmed.
+pub fn stamp_summary_text(groups: &[StampGroup]) -> String {
+    let total: usize = groups.iter().map(|g| g.occurrences.len()).sum();
+    let mut text = format!("Stamp Summary\n{total} stamp(s) in {} group(s)\n", groups.len());
+    for g in groups {
+        text.push_str(&format!("\n{}\n", g.name));
+        for o in &g.occurrences {
+            text.push_str(&format!("  page {}  {}  {}\n", o.page + 1, o.date, o.author));
+        }
+    }
+    text
+}
+
 pub(super) fn retained(a: &Annotation) -> usize {
     let text = [&a.author, &a.author_raw, &a.contents_raw, &a.subject, &a.contents, &a.modified, &a.name, &a.in_reply_to, &a.state, &a.intent];
     text.into_iter()

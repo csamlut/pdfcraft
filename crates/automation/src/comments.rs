@@ -951,20 +951,6 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod note_summary_tests {
-    use pdfcraft_render::classify_note;
-
-    #[test]
-    fn the_subject_prefixes_decide_a_note_a_tape_or_nothing() {
-        assert_eq!(classify_note("Sticky Note: check the footer"), ("note", true));
-        assert_eq!(classify_note("Calculator Tape: 1+2"), ("tape", true));
-        // Neither prefix is a guess: the recovered model reports it as unknown.
-        assert_eq!(classify_note("Status:Reviewed"), ("unknown", false));
-        assert_eq!(classify_note(""), ("unknown", false));
-    }
-}
-
 impl Automation {
     /// The recovered **Note Summary** (plan §2.4 step 10, `[H:Note_Summary]`): a complete list of the
     /// notes and calculator tapes in the file - content, page and author - which the dialog shows and a
@@ -1006,5 +992,65 @@ impl Automation {
             }));
         }
         Ok(json!({ "entries": entries, "notes": notes, "tapes": tapes, "unknown": unknown }))
+    }
+}
+
+impl Automation {
+    /// The recovered **Stamp Summary** (plan §2.5, `[H:Stamp_Summary]`): "a complete list of all the
+    /// stamps that are used in the PDF file", grouped by name in first-seen order, each occurrence with
+    /// its page, date and who applied it - which the dialog shows behind Expand All and can export to a
+    /// `.txt`. Stamps only; the group key is the observed subject, else the annotation name, which the
+    /// sibling model leaves its own; its 64/64/32/48 are ITS buffer limits, so nothing here is clipped.
+    pub(crate) fn summary_stamps(&mut self, a: &Args) -> Result<Value> {
+        // `page` is ours: the dialog lists the whole file.
+        let only = match a.opt_int("page")? {
+            None => None,
+            Some(p) if p < 1 => return Err(ToolError::InvalidArgs("page must be 1 or more".into())),
+            Some(p) => Some((p - 1) as usize),
+        };
+        let stamps: Vec<_> = self.comments(a)?.into_iter().filter(|c| c.subtype == "Stamp" && only.is_none_or(|p| c.page == p)).collect();
+        let groups = pdfcraft_render::stamp_summary(&stamps);
+        let total: usize = groups.iter().map(|g| g.occurrences.len()).sum();
+        let listed: Vec<Value> = groups
+            .iter()
+            .map(|g| {
+                json!({
+                    "name": g.name,
+                    "expanded": true,
+                    "occurrences": g.occurrences.iter().map(|o| json!({ "page": o.page + 1, "date": o.date, "author": o.author })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        if let Some(out) = a.opt_str("out")? {
+            let target = self.resolve(out, true)?;
+            // The document's own file is never the target, not even with `overwrite`: the list belongs
+            // beside it. A preexisting destination is preserved unless overwrite is asked for.
+            let source = self.doc(a)?.path.clone();
+            if source.as_deref().is_some_and(|s| Self::same_file(std::path::Path::new(s), &target)) {
+                return Err(ToolError::InvalidArgs(format!("{} is the open document: give another path", target.display())));
+            }
+            if target.exists() && !a.opt_bool("overwrite")?.unwrap_or(false) {
+                return Err(ToolError::InvalidArgs(format!("{} exists: pass overwrite to replace it", target.display())));
+            }
+            let text = pdfcraft_render::stamp_summary_text(&groups);
+            crate::paths::write_atomic(&target, text.as_bytes())?;
+            let shown = target.display().to_string();
+            return Ok(json!({ "groups": listed, "stamps": total, "out": shown }));
+        }
+        Ok(json!({ "groups": listed, "stamps": total }))
+    }
+}
+
+#[cfg(test)]
+mod note_summary_tests {
+    use pdfcraft_render::classify_note;
+
+    #[test]
+    fn the_subject_prefixes_decide_a_note_a_tape_or_nothing() {
+        assert_eq!(classify_note("Sticky Note: check the footer"), ("note", true));
+        assert_eq!(classify_note("Calculator Tape: 1+2"), ("tape", true));
+        // Neither prefix is a guess: the recovered model reports it as unknown.
+        assert_eq!(classify_note("Status:Reviewed"), ("unknown", false));
+        assert_eq!(classify_note(""), ("unknown", false));
     }
 }

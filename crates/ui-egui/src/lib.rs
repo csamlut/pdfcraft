@@ -322,6 +322,9 @@ pub struct SamlutPdfApp {
     pub session: Session,
     /// The Note Summary dialog is open (`summary.notes`): the recovered action as our own window.
     pub note_summary_open: bool,
+    /// The Stamp Summary window is open (`summary.stamps`), and whether its groups are expanded.
+    pub stamp_summary_open: bool,
+    pub stamp_summary_expanded: bool,
 
     /// The interface language signature status captions were last drawn in.
     pub(crate) status_captions_lang: Option<i18n::Lang>,

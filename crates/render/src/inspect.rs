@@ -32,6 +32,7 @@ mod resources;
 pub use annotations::classify_note;
 #[cfg(test)]
 use annotations::{MAX_ANNOTATION_BYTES, MAX_LINK_ATTACHMENT_TEXT_BYTES, MAX_REMOTE_FILE_SPEC_BYTES, retained};
+pub use annotations::{StampGroup, StampOccurrence, stamp_summary, stamp_summary_text};
 use core::Inspector;
 pub use core::{check_pages, inspect, pretty_date};
 #[cfg(test)]

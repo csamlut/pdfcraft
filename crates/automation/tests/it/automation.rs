@@ -15649,3 +15649,53 @@ fn the_summary_notes_tool_is_reachable_by_its_command() {
     let out = ok(&mut a, "command_run", json!({ "id": "summary.notes", "params": { "doc": doc } }));
     assert_eq!(out["notes"], json!(1), "the command reaches the tool: {out}");
 }
+
+/// The recovered Stamp Summary: stamps only, grouped by name in first-seen order, each occurrence with
+/// page, date and author, and an export that writes the same list as text.
+#[test]
+fn a_stamp_summary_groups_stamps_with_page_date_and_author() {
+    let dir = workdir("stamp-summary");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 200, "height": 200 }))["doc"].as_u64().unwrap();
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 1, "type": "stamp", "at": [20, 20], "contents": "Approved", "author": "Ada", "subj": "Status:Approved" }),
+    );
+    ok(
+        &mut a,
+        "comment_add",
+        json!({ "doc": doc, "page": 2, "type": "stamp", "at": [30, 30], "contents": "Approved", "author": "Bo", "subj": "Status:Approved" }),
+    );
+    ok(&mut a, "comment_add", json!({ "doc": doc, "page": 3, "type": "note", "at": [40, 40], "contents": "not a stamp", "subj": "Sticky Note: x" }));
+
+    let out = ok(&mut a, "summary_stamps", json!({ "doc": doc }));
+    assert_eq!(out["stamps"], json!(2), "a note is not a stamp: {out}");
+    let groups = out["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1, "repeated stamps group by name: {out}");
+    assert_eq!(groups[0]["occurrences"].as_array().unwrap().len(), 2);
+    assert_eq!(groups[0]["occurrences"][0]["page"], json!(1));
+    assert_eq!(groups[0]["occurrences"][1]["page"], json!(2));
+
+    let written = ok(&mut a, "summary_stamps", json!({ "doc": doc, "out": "stamps.txt" }));
+    assert!(written["out"].is_string());
+    let text = std::fs::read_to_string(dir.join("stamps.txt")).unwrap();
+    assert!(text.contains("Status:Approved"), "{text}");
+    assert!(text.contains("page 2"), "{text}");
+    assert!(text.contains("Ada"), "{text}");
+
+    // An existing destination is preserved unless overwrite is asked for, and the document itself is
+    // never the target - not even with overwrite.
+    std::fs::write(dir.join("sentinel.txt"), "sentinel").unwrap();
+    let err = a.call("summary_stamps", &json!({ "doc": doc, "out": "sentinel.txt" })).unwrap_err().to_string();
+    assert!(err.contains("overwrite"), "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("sentinel.txt")).unwrap(), "sentinel", "kept");
+    ok(&mut a, "summary_stamps", json!({ "doc": doc, "out": "sentinel.txt", "overwrite": true }));
+    assert!(std::fs::read_to_string(dir.join("sentinel.txt")).unwrap().contains("Approved"));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "stamps-src.pdf" }));
+    let err = a.call("summary_stamps", &json!({ "doc": doc, "out": "stamps-src.pdf", "overwrite": true })).unwrap_err().to_string();
+    assert!(err.contains("open document"), "{err}");
+    // A page filter narrows the list, and an invalid page says so.
+    assert_eq!(ok(&mut a, "summary_stamps", json!({ "doc": doc, "page": 2 }))["stamps"], json!(1));
+    assert!(a.call("summary_stamps", &json!({ "doc": doc, "page": 0 })).is_err());
+}

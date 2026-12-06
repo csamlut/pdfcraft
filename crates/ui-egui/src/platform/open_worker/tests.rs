@@ -1251,3 +1251,63 @@ fn the_note_summary_command_opens_and_its_rows_share_the_tool_rules() {
     assert_eq!(rows[1].author, "(unknown)", "a missing author is named");
     assert_eq!(rows[2].author, "", "a present-but-empty author stays empty");
 }
+
+/// The Stamp Summary route: the command opens it, and the exported text carries each group and every
+/// occurrence's page, date and author - the same shared rows the window shows.
+#[test]
+fn the_stamp_summary_command_opens_and_exports_the_shared_rows() {
+    let a = fixture(1);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("stamp-summary-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    assert!(!harness.state().stamp_summary_open);
+    harness.state_mut().run_command("summary.stamps");
+    assert!(harness.state().stamp_summary_open, "the command opens the window");
+
+    let groups = vec![
+        pdfcraft_render::StampGroup {
+            name: "Approved".into(),
+            occurrences: vec![
+                pdfcraft_render::StampOccurrence { page: 0, date: "2026-12-05".into(), author: "Ada".into() },
+                pdfcraft_render::StampOccurrence { page: 1, date: String::new(), author: "(unknown)".into() },
+            ],
+        },
+        pdfcraft_render::StampGroup { name: "(".to_string() + "unnamed)", occurrences: Vec::new() },
+    ];
+    let text = pdfcraft_render::stamp_summary_text(&groups);
+    assert!(text.contains("2 stamp(s) in 2 group(s)"), "{text}");
+    assert!(text.contains("Approved"), "{text}");
+    assert!(text.contains("page 1") && text.contains("page 2"), "{text}");
+    assert!(text.contains("Ada") && text.contains("(unknown)"), "{text}");
+    assert!(text.contains("(unnamed)"), "{text}");
+}
+
+/// The export guard must recognise the same file through another spelling, or an export could land on
+/// the document itself. Both paths are canonicalized, so `./name` and `name` are one file.
+#[test]
+fn the_stamp_export_guard_recognises_an_alias_of_the_document() {
+    let dir = std::env::temp_dir().join(format!("stamp-guard-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let real = dir.join("stamps-src.pdf");
+    std::fs::write(&real, b"x").unwrap();
+    let alias = dir.join(".").join("stamps-src.pdf");
+    let real_shown = real.to_string_lossy().into_owned();
+    assert!(crate::dialogs::is_the_same_file(&real_shown, &alias), "an alias is the same file");
+    let other = dir.join("elsewhere.txt");
+    assert!(!crate::dialogs::is_the_same_file(&real_shown, &other));
+    // A Windows-shape spelling: the canonicalized form and a case-changed one must still match.
+    let canon = std::fs::canonicalize(&real).unwrap();
+    assert!(crate::dialogs::is_the_same_file(&real_shown, &canon), "canonical alias");
+    #[cfg(windows)]
+    {
+        let upper = canon.to_string_lossy().to_uppercase();
+        assert!(crate::dialogs::is_the_same_file(&upper, &canon), "case-changed alias");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

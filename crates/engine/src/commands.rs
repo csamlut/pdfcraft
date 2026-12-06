@@ -405,6 +405,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("protect.properties", "Security properties…", FILE, None, Document, "shield-check"),
     c("page.organize", "Organize pages", PAGES, None, Document, "layout-grid"),
     // The recovered Note Summary, as our own window: the tool is the headless route to the same work.
+    c("summary.stamps", "Stamp Summary…", PAGES, None, Document, "list"),
     c("summary.notes", "Note Summary…", PAGES, None, Document, "list"),
     c("bookmark.add", "New bookmark", PAGES, Some(Shortcut::cmd("B")), Assembly, "bookmark-plus"),
     c("bookmark.from_structure", "New bookmarks from structure", PAGES, None, Assembly, "list"),

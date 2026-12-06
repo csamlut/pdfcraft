@@ -175,6 +175,7 @@ fn dialogs(app: &mut SamlutPdfApp, ctx: &egui::Context) {
     full_screen_prompt(app, ctx);
     crate::updates::dialog(app, ctx);
     note_summary(app, ctx);
+    stamp_summary(app, ctx);
     if app.dialog != Some(Dialog::WordCount) {
         app.word_count_draft.cancel();
     }
@@ -2316,6 +2317,99 @@ fn finish_close(app: &mut SamlutPdfApp, dialog: Dialog, modal_closed: bool, req:
 
 fn yes(b: bool) -> String {
     tl!(if b { "Yes" } else { "No" }).to_string()
+}
+
+/// Whether `candidate` is the document's own file, told the way an export must: both paths
+/// canonicalized when they exist, and compared case-insensitively on Windows. Scoped to this export so
+/// the session's own path semantics are untouched; the automation has its own helper already.
+pub(crate) fn is_the_same_file(source: &str, candidate: &std::path::Path) -> bool {
+    let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (a, b) = (canon(std::path::Path::new(source)), canon(candidate));
+    if cfg!(windows) {
+        let (a, b) = (a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned());
+        a.eq_ignore_ascii_case(&b)
+    } else {
+        a == b
+    }
+}
+/// The Stamp Summary window: the recovered dialog's grouped list - a name, and under it the page, date
+/// and who applied each stamp - with Expand All / Collapse All, a click that goes to the page, and an
+/// export beside the document. The grouping is the shared model, so the tool and this cannot drift.
+fn stamp_summary(app: &mut SamlutPdfApp, ctx: &egui::Context) {
+    let mut open = app.stamp_summary_open;
+    let mut go: Option<(usize, [f32; 4])> = None;
+    let mut export: Option<(String, String)> = None;
+    let mut export_doc: Option<pdfcraft_engine::DocId> = None;
+    let expanded = app.stamp_summary_expanded;
+    egui::Window::new(tl!("Stamp Summary")).open(&mut open).resizable(true).default_width(480.0).show(ctx, |ui| {
+        let Some((_, id)) = app.active_ids() else {
+            ui.label(tl!("Open a document first"));
+            return;
+        };
+        let Some(doc) = app.session.get(id) else { return };
+        let groups = pdfcraft_render::stamp_summary(&doc.info.annotations);
+        if groups.is_empty() {
+            ui.label(tl!("No stamps in this file"));
+            return;
+        }
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Expand All")).clicked() {
+                app.stamp_summary_expanded = true;
+            }
+            if ui.button(tl!("Collapse All")).clicked() {
+                app.stamp_summary_expanded = false;
+            }
+            if ui.button(tl!("Export…")).clicked() {
+                export = Some((doc.path.clone().unwrap_or_default(), stamp_summary_text(&groups)));
+                export_doc = Some(id);
+            }
+        });
+        let total: usize = groups.iter().map(|g| g.occurrences.len()).sum();
+        ui.label(format!("{total} stamp(s) in {} group(s)", groups.len()));
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for group in &groups {
+                egui::CollapsingHeader::new(&group.name).id_salt(&group.name).open(Some(expanded)).show(ui, |ui| {
+                    for occ in &group.occurrences {
+                        let label = format!("page {} - {} - {}", occ.page + 1, occ.date, occ.author);
+                        if ui.selectable_label(false, label).clicked() {
+                            go = Some((occ.page, doc.info.pages.get(occ.page).map_or([0.0, 0.0, 1.0, 1.0], |p| [0.0, 0.0, p.width, p.height])));
+                        }
+                    }
+                });
+            }
+        });
+    });
+    app.stamp_summary_open = open;
+    if let Some((page, rect)) = go {
+        app.flash_page(page, rect);
+    }
+    if let Some((source, text)) = export {
+        // The app's own save picker, then its atomic writer; the document's file is never the target.
+        let name = if source.is_empty() {
+            "stamps.txt".to_string()
+        } else {
+            std::path::PathBuf::from(&source).with_extension("stamps.txt").display().to_string()
+        };
+        let guard = source.clone();
+        app.ask_one(crate::pickers::Ask::Save(rfd::AsyncFileDialog::new().set_file_name(name)), export_doc, move |app, dest| {
+            let target = dest;
+            let shown = target.display().to_string();
+            if !guard.is_empty() && is_the_same_file(guard.as_str(), &target) {
+                app.notify_fmt("{path} is the document itself", &[("path", &shown)]);
+                return;
+            }
+            match crate::editing::write_atomically(&shown, text.as_bytes()) {
+                Ok(()) => app.notify_fmt("{path}", &[("path", &shown)]),
+                Err(e) => app.notify_fmt("{e}", &[("e", &e.to_string())]),
+            }
+        });
+    }
+}
+
+/// The exported text: the same rows the window shows, as the recovered Export writes them.
+pub(crate) fn stamp_summary_text(groups: &[pdfcraft_render::StampGroup]) -> String {
+    // Delegates, so the GUI export and the tool`s file are one renderer.
+    pdfcraft_render::stamp_summary_text(groups)
 }
 
 #[cfg(test)]
