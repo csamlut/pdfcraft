@@ -68,6 +68,9 @@ pub enum OutlineError {
     /// A merge whose incoming outline was longer or deeper than the carry reads.
     #[error("the incoming outline's own bookmarks were truncated by the carry: not merged, so nothing is half-carried")]
     TruncatedMergeOutline,
+    /// A scoped operation refused, with the message the user (or agent) should read.
+    #[error("{0}")]
+    Refused(String),
     /// A merge whose carried subtree has an unnamed key still holding a source reference.
     #[error("the incoming outline`'s `/{0}` still points into the source file: not merged, to avoid a dangling reference")]
     UnsupportedMergeExtras(String),
@@ -842,4 +845,83 @@ pub fn set_all_bookmarks_open(doc: &mut Document, open: bool) -> Result<usize> {
         set_bookmark_open(doc, path, open)?;
     }
     Ok(paths.len())
+}
+
+/// One group a split would make: its title and the page it starts at (1-based, as callers speak).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitSegment {
+    pub title: String,
+    pub page: usize,
+}
+
+/// What splitting a bookmark would do, from the facts a caller has, refusing exactly as the tool does.
+///
+/// Shared by the CLI tool and the Bookmarks panel action, so the GUI cannot drift from the tool the
+/// coordinator verified. `page` is the bookmark's destination (`None` = an orphan), `has_children` and
+/// `next_page` are the recovered dialog's other two refusals, and the pages covered are the **INFERRED**
+/// run to the page before the next sibling, or to the document's end. `at` names the pages that start a
+/// group, strictly ascending; **empty means the one cut a panel can make**, at the first page that can
+/// start one — the dialog itself moves pages one at a time and is not claimed.
+pub fn plan_bookmark_split(
+    page: Option<usize>,
+    has_children: bool,
+    next_page: Option<usize>,
+    pages: usize,
+    at: &[usize],
+    base: &str,
+) -> Result<Vec<SplitSegment>> {
+    let Some(first) = page else {
+        return Err(OutlineError::Refused("a bookmark without a page (an orphan) cannot be split".into()));
+    };
+    if has_children {
+        return Err(OutlineError::Refused("a bookmark with children cannot be split".into()));
+    }
+    // The next sibling's page *is* the first page the bookmark does not cover.
+    let covered = next_page.unwrap_or(pages + 1).saturating_sub(first);
+    if covered < 2 {
+        return Err(OutlineError::Refused("a bookmark covering a single page cannot be split".into()));
+    }
+    let boundaries: Vec<usize> = if at.is_empty() { vec![first + 1] } else { at.to_vec() };
+    let mut last = 0;
+    for page in &boundaries {
+        if *page <= first || *page > first + covered - 1 {
+            return Err(OutlineError::Refused(format!(
+                "a boundary must be inside the pages this bookmark covers ({}..{})",
+                first,
+                first + covered - 1
+            )));
+        }
+        if *page <= last {
+            return Err(OutlineError::Refused("boundaries must be strictly ascending".into()));
+        }
+        last = *page;
+    }
+    let mut out = vec![SplitSegment { title: base.to_string(), page: first }];
+    for (k, page) in boundaries.iter().enumerate() {
+        out.push(SplitSegment { title: format!("{base} {}", k + 2), page: *page });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod split_plan_tests {
+    use super::*;
+
+    #[test]
+    fn the_shared_split_plan_refuses_what_the_dialog_refuses_and_cuts_once_when_asked() {
+        // A bookmark on page 1 whose next sibling is on page 2 covers one page only: refused, which is
+        // the case the panel action used to get wrong.
+        assert!(matches!(plan_bookmark_split(Some(1), false, Some(2), 8, &[], "A"), Err(OutlineError::Refused(m)) if m.contains("single page")));
+        // A parent with children, an orphan, and the boundary rules.
+        assert!(plan_bookmark_split(Some(1), true, None, 8, &[], "A").is_err());
+        assert!(plan_bookmark_split(None, false, None, 8, &[], "A").is_err());
+        assert!(plan_bookmark_split(Some(1), false, None, 8, &[1], "A").is_err());
+        assert!(plan_bookmark_split(Some(1), false, None, 8, &[2, 2], "A").is_err());
+        // Pages 1..3 covered: an empty `at` cuts once at 2, and explicit ascending boundaries work.
+        let once = plan_bookmark_split(Some(1), false, Some(4), 8, &[], "A").expect("a cut");
+        assert_eq!(once.iter().map(|s| (s.title.as_str(), s.page)).collect::<Vec<_>>(), [("A", 1), ("A 2", 2)]);
+        let wide = plan_bookmark_split(Some(1), false, Some(4), 8, &[2, 3], "A").expect("cuts");
+        assert_eq!(wide.len(), 3);
+        assert_eq!(wide[2].title, "A 3");
+    }
 }

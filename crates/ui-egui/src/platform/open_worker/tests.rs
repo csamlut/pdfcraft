@@ -1157,3 +1157,50 @@ fn splitting_from_the_bookmarks_panel_adds_one_sibling_and_undoes_once() {
     harness.state_mut().run_command("edit.undo");
     assert_eq!(titles(&harness).len(), 1, "one undo takes the sibling back");
 }
+
+/// The panel Split shares the tool's plan, so it refuses what the tool refuses: a bookmark whose next
+/// sibling is on the very next page covers a single page, and a parent with children. Both used to be
+/// accepted by a total-pages-only check. An orphan is covered by the plan's own unit test.
+#[test]
+fn the_panel_split_refuses_a_one_page_bookmark_and_a_parent_with_children() {
+    use pdfcraft_engine::Edit;
+    let a = fixture(4);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("panel-split-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    let id = harness.state().views.first().map(|v| v.id).expect("a document");
+    let titles = |harness: &Harness<'static, SamlutPdfApp>| {
+        harness.state().session.get(id).map(|d| d.info.outline.iter().map(|b| b.title.clone()).collect::<Vec<_>>()).unwrap_or_default()
+    };
+    // "A" on the first page and "B" on the second: A covers one page only, so splitting A is refused.
+    harness.state_mut().apply_edit(Edit::AddBookmark { parent: vec![], index: 0, title: "A".into(), page: 0, left: None, top: None });
+    harness.state_mut().apply_edit(Edit::AddBookmark { parent: vec![], index: 1, title: "B".into(), page: 1, left: None, top: None });
+    assert_eq!(titles(&harness), ["A", "B"]);
+    harness.state_mut().bookmark_action(crate::panels::BmAction::Split(vec![0]));
+    assert_eq!(titles(&harness), ["A", "B"], "a one-page bookmark was split anyway");
+
+    // Give B a child: a parent with children is refused too. `titles` lists the top level, so the
+    // child is read where it is.
+    harness.state_mut().apply_edit(Edit::AddBookmark { parent: vec![1], index: 0, title: "Kid".into(), page: 3, left: None, top: None });
+    let kids = |harness: &Harness<'static, SamlutPdfApp>| {
+        harness.state().session.get(id).map_or(0, |d| d.info.outline.get(1).map_or(0, |b| b.children.len()))
+    };
+    assert_eq!(kids(&harness), 1, "B has a child");
+    harness.state_mut().bookmark_action(crate::panels::BmAction::Split(vec![1]));
+    assert_eq!(titles(&harness), ["A", "B"], "a parent with children was split anyway");
+    assert_eq!(kids(&harness), 1, "and its child is untouched");
+
+    // Something wide enough does split, in one undoable step: C sits on page 3 (zero-based 2) and is
+    // the last bookmark, so it covers pages 3-4.
+    harness.state_mut().apply_edit(Edit::AddBookmark { parent: vec![], index: 2, title: "C".into(), page: 2, left: None, top: None });
+    harness.state_mut().bookmark_action(crate::panels::BmAction::Split(vec![2]));
+    assert!(titles(&harness).contains(&"C 2".to_string()), "C, covering pages 3-4, split: {:?}", titles(&harness));
+    harness.state_mut().run_command("edit.undo");
+    assert_eq!(titles(&harness), ["A", "B", "C"], "one undo takes the sibling back");
+}

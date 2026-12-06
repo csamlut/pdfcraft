@@ -1290,26 +1290,48 @@ impl SamlutPdfApp {
             A::SetStyle(path, bold, italic) => Edit::SetBookmarkStyle { path, bold, italic },
             A::SetColor(path, color) => Edit::SetBookmarkColor { path, color: Some(color) },
             A::Split(path) => {
-                // The recovered dialog takes boundaries; a panel action makes the first cut it can
-                // know: one page after the bookmark`s own, which is a boundary whenever the bookmark
-                // covers more than one page. The tool takes wider boundaries.
-                let found = self.session.get(id).and_then(|d| bookmark_at(&d.info.outline, &path)).map(|b| (b.title.clone(), b.page, b.color));
-                let Some((title, Some(page), color)) = found else {
-                    self.notify_tr("This bookmark has no page to split from");
+                // The same shared plan the tool uses, so the panel cannot drift from it. The dialog
+                // takes boundaries by moving pages; this makes the one cut a panel can, at the first
+                // page that can start a group, and refuses exactly what the tool refuses.
+                let facts = self.session.get(id).map(|d| {
+                    (
+                        bookmark_at(&d.info.outline, &path).map(|b| (b.title.clone(), b.page, b.color, !b.children.is_empty())),
+                        next_sibling_page(&d.info.outline, &path),
+                    )
+                });
+                let Some((found, next)) = facts else { return };
+                let Some((title, page, color, has_children)) = found else {
+                    self.notify_tr("There is no bookmark there to split");
                     return;
                 };
                 let total = self.session.get(id).map_or(0, |d| d.info.pages.len());
-                if page + 1 >= total {
-                    self.notify_tr("This bookmark has no second page to cut after");
-                    return;
-                }
-                let mut parent = parent_of(&path);
+                let segments =
+                    match pdfcraft_organize::plan_bookmark_split(page.map(|p| p + 1), has_children, next.map(|p| p + 1), total, &[], &title) {
+                        Ok(segments) => segments,
+                        Err(e) => {
+                            self.notify_error(e);
+                            return;
+                        }
+                    };
+                let parent = parent_of(&path);
                 let index = path[path.len() - 1] + 1;
-                let mut edits =
-                    vec![Edit::AddBookmark { parent: parent.clone(), index, title: format!("{title} 2"), page: page + 1, left: None, top: None }];
-                if let Some(color) = color {
-                    parent.push(index);
-                    edits.push(Edit::SetBookmarkColor { path: parent, color: Some(color.map(f64::from)) });
+                let mut edits = Vec::with_capacity(segments.len().saturating_sub(1) * 2);
+                for (k, segment) in segments.iter().skip(1).enumerate() {
+                    // Each add is followed by its own style, so a colour never lands before its node.
+                    let after = index + k;
+                    edits.push(Edit::AddBookmark {
+                        parent: parent.clone(),
+                        index: after,
+                        title: segment.title.clone(),
+                        page: segment.page.saturating_sub(1),
+                        left: None,
+                        top: None,
+                    });
+                    if let Some(color) = color {
+                        let mut at = parent.clone();
+                        at.push(after);
+                        edits.push(Edit::SetBookmarkColor { path: at, color: Some(color.map(f64::from)) });
+                    }
                 }
                 Edit::Batch { label: "Split bookmark".into(), edits }
             }
@@ -1805,5 +1827,14 @@ mod attention_tests {
         app.close_and_continue(&ctx, 0, CloseRequest::Quit);
         assert_eq!(app.close_request, Some(CloseRequest::Tab(c)), "the newer question stands");
         assert!(attend(&mut app, &ctx, false).is_empty(), "the user has seen it");
+    }
+}
+
+/// The page of the sibling after `path`, which is the first page the bookmark does not cover.
+fn next_sibling_page(items: &[pdfcraft_render::OutlineItem], path: &[usize]) -> Option<usize> {
+    match path.split_first() {
+        Some((i, [])) => items.get(i + 1).and_then(|b| b.page),
+        Some((i, rest)) => items.get(*i).and_then(|b| next_sibling_page(&b.children, rest)),
+        None => None,
     }
 }

@@ -10665,9 +10665,7 @@ fn splitting_a_bookmark_preserves_unrelated_colours_and_refuses_bad_boundaries()
 fn the_page_extract_and_delete_routes_stay_reachable_and_undo() {
     let dir = workdir("route-regression");
     let mut a = auto(&dir);
-    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 100, "height": 100 }))["doc"]
-        .as_u64()
-        .unwrap();
+    let doc = ok(&mut a, "doc_create", json!({ "from": "blank", "pages": 3, "width": 100, "height": 100 }))["doc"].as_u64().unwrap();
 
     let extracted = ok(&mut a, "page_extract", json!({ "doc": doc, "pages": [2] }));
     assert!(extracted.is_object(), "page_extract is reachable and answers: {extracted}");

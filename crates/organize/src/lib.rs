@@ -38,9 +38,9 @@ pub use import::{
 };
 pub use labels::{LabelRange, LabelStyle, PageLabels, number_pages, page_label_ranges, page_labels, set_page_label_ranges};
 pub use outline::{
-    Bookmark, BookmarkPage, ClearedOutline, OutlineEntry, OutlineError, PDFLYER_STATUS, add_bookmark, add_bookmark_at, add_bookmark_tree,
-    bookmark_page, bookmarks, clear_outline_marks, delete_bookmark, move_bookmark, rename_bookmark, set_all_bookmarks_open, set_bookmark_color,
-    set_bookmark_marker, set_bookmark_open, set_bookmark_page, set_bookmark_style, top_level_bookmarks,
+    Bookmark, BookmarkPage, ClearedOutline, OutlineEntry, OutlineError, PDFLYER_STATUS, SplitSegment, add_bookmark, add_bookmark_at,
+    add_bookmark_tree, bookmark_page, bookmarks, clear_outline_marks, delete_bookmark, move_bookmark, plan_bookmark_split, rename_bookmark,
+    set_all_bookmarks_open, set_bookmark_color, set_bookmark_marker, set_bookmark_open, set_bookmark_page, set_bookmark_style, top_level_bookmarks,
 };
 pub use outline_io::{
     MAX_IMPORT_BOOKMARKS, OutlineNode, OutlineTree, import_outline, merge_parent_level_bookmarks, outline_tree, unmapped, view_arity,

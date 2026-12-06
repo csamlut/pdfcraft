@@ -96,17 +96,7 @@ impl Automation {
         if !node.children.is_empty() {
             return Err(ToolError::InvalidArgs("a bookmark with children cannot be split".into()));
         }
-        // `outline_of` gives 0-based pages; the tool speaks 1-based boundaries, so convert once here.
-        let Some(first) = node.page.map(|p| p + 1) else {
-            return Err(ToolError::InvalidArgs("a bookmark without a page (an orphan) cannot be split".into()));
-        };
         let pages = self.doc(a)?.info.pages.len();
-        // The run it covers: to the page before the next sibling, or to the end.
-        let end = parent.get(index + 1).and_then(|s| s.page).map_or(pages + 1, |p| p + 1);
-        let covered = end.saturating_sub(first);
-        if covered < 2 {
-            return Err(ToolError::InvalidArgs("a bookmark covering a single page cannot be split".into()));
-        }
         let at: Vec<usize> = a
             .ints("at")?
             .into_iter()
@@ -117,23 +107,24 @@ impl Automation {
         if at.is_empty() {
             return Err(ToolError::InvalidArgs("at must name at least one page to start a group".into()));
         }
-        if at.windows(2).any(|pair| pair[0] >= pair[1]) {
-            return Err(ToolError::InvalidArgs("at must be strictly increasing without duplicate pages".into()));
-        }
-        for page in &at {
-            if *page <= first || *page > first + covered - 1 {
-                return Err(ToolError::InvalidArgs(format!(
-                    "a boundary must be inside the pages this bookmark covers ({first}..{})",
-                    first + covered - 1
-                )));
-            }
-        }
-        // One group per boundary: the first segment is the original, the rest are new siblings after it.
-        let base = node.title.clone();
-        let mut edits = Vec::with_capacity(at.len());
-        for (k, page) in at.iter().enumerate() {
-            // The original keeps the title as group 1; every new sibling is group 2, 3, …
-            let title = format!("{base} {}", k + 2);
+        // The refusals, the coverage and the titles all come from the shared plan, so this tool and
+        // the panel action cannot drift apart. `outline_of` gives 0-based pages; the plan speaks
+        // 1-based, so the facts are converted here, once.
+        let segments = pdfcraft_organize::plan_bookmark_split(
+            node.page.map(|p| p + 1),
+            false,
+            parent.get(index + 1).and_then(|s| s.page).map(|p| p + 1),
+            pages,
+            &at,
+            &node.title,
+        )
+        .map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
+        // One group per boundary: the first segment is the *original*, the rest are new siblings after
+        // it, each with its own add followed by its own style so no colour lands before its node.
+        let mut edits = Vec::with_capacity(segments.len().saturating_sub(1));
+        for (k, segment) in segments.iter().skip(1).enumerate() {
+            let title = segment.title.clone();
+            let page = segment.page;
             let after = index + k + 1;
             edits.push(Edit::AddBookmark {
                 parent: path[..path.len() - 1].to_vec(),
