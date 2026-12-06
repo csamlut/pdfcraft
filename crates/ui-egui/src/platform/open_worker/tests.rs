@@ -1311,3 +1311,86 @@ fn the_stamp_export_guard_recognises_an_alias_of_the_document() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A group's own chevron toggles that group and leaves the others alone, which is what the forced
+/// `open(Some(..))` used to break; Expand All / Collapse All is a one-shot, and an individual toggle
+/// still works after it. Real stamps, real clicks.
+#[test]
+fn a_stamp_group_chevron_toggles_itself_and_expand_all_is_one_shot() {
+    use pdfcraft_engine::{Edit, NewAnnotation, Shape, StampKind};
+    let a = fixture(1);
+    let mut harness = tool_open_harness();
+    let doc = tool_open_file("stamp-chevron-doc", "pdf", &a);
+    harness.state_mut().open_path(doc.0.to_string_lossy().as_ref());
+    for _ in 0..60 {
+        harness.step();
+        if !harness.state().views.is_empty() {
+            break;
+        }
+    }
+    let id = harness.state().views.first().map(|v| v.id).expect("a document");
+    let kinds: Vec<StampKind> = StampKind::ALL.into_iter().take(2).collect();
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let x = 30.0 + i as f64 * 120.0;
+        harness.state_mut().apply_edit(Edit::AddAnnotation(NewAnnotation {
+            page: 0,
+            shape: Shape::Stamp { rect: [x, 20.0, x + 80.0, 60.0], stamp: kind, by: None },
+            style: Default::default(),
+            contents: String::new(),
+            author: format!("Reviewer{i}"),
+        }));
+        // The group key is the observed subject, so give each stamp its own: two groups.
+        harness.state_mut().apply_edit(Edit::SetAnnotationInfo { page: 0, index: i, author: None, subject: Some(format!("Kind {i}")), icon: None });
+    }
+    harness.state_mut().run_command("summary.stamps");
+    harness.step();
+
+    let groups = harness.state().session.get(id).map(|d| pdfcraft_render::stamp_summary(&d.info.annotations)).unwrap_or_default();
+    assert_eq!(groups.len(), 2, "two stamp kinds make two groups");
+    let label = |g: &pdfcraft_render::StampGroup| {
+        let o = &g.occurrences[0];
+        format!("page {} - {} - {}", o.page + 1, o.date, o.author)
+    };
+    let (first, second) = (groups[0].name.clone(), groups[1].name.clone());
+    let (row_a, row_b) = (label(&groups[0]), label(&groups[1]));
+    assert!(harness.query_by_label(&row_a).is_some(), "row_a visible: {row_a:?}");
+    assert!(harness.query_by_label(&row_b).is_some(), "row_b visible: {row_b:?}");
+
+    // Clicking one group's chevron hides that group and leaves the other alone.
+    harness.get_by_label(&first).click();
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_a).is_none(), "the clicked group hid");
+    assert!(harness.query_by_label(&row_b).is_some(), "the other group stayed");
+    // And it stays hidden on its own across frames.
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_a).is_none(), "it stayed hidden");
+
+    // Collapse All is a one-shot that hides both, and an individual click still works after it.
+    harness.get_by_label("Collapse All").click();
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_a).is_none() && harness.query_by_label(&row_b).is_none(), "both hidden");
+    harness.get_by_label(&first).click();
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_a).is_some(), "an individual toggle works after Collapse All");
+    assert!(harness.query_by_label(&row_b).is_none(), "and only that one");
+
+    // And Expand All is a one-shot too: it opens both, then an individual toggle still works.
+    harness.get_by_label("Expand All").click();
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_a).is_some() && harness.query_by_label(&row_b).is_some(), "both shown");
+    harness.get_by_label(&second).click();
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert!(harness.query_by_label(&row_b).is_none() && harness.query_by_label(&row_a).is_some(), "the second alone hid");
+}

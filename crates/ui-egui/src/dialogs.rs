@@ -2340,7 +2340,9 @@ fn stamp_summary(app: &mut SamlutPdfApp, ctx: &egui::Context) {
     let mut go: Option<(usize, [f32; 4])> = None;
     let mut export: Option<(String, String)> = None;
     let mut export_doc: Option<pdfcraft_engine::DocId> = None;
-    let expanded = app.stamp_summary_expanded;
+    // One-shot: whatever the buttons asked for last frame, applied once and then forgotten, so each
+    // group keeps its own state in egui`s memory and its chevron works.
+    let all = app.stamp_summary_all.take();
     egui::Window::new(tl!("Stamp Summary")).open(&mut open).resizable(true).default_width(480.0).show(ctx, |ui| {
         let Some((_, id)) = app.active_ids() else {
             ui.label(tl!("Open a document first"));
@@ -2354,10 +2356,10 @@ fn stamp_summary(app: &mut SamlutPdfApp, ctx: &egui::Context) {
         }
         ui.horizontal(|ui| {
             if ui.button(tl!("Expand All")).clicked() {
-                app.stamp_summary_expanded = true;
+                app.stamp_summary_all = Some(true);
             }
             if ui.button(tl!("Collapse All")).clicked() {
-                app.stamp_summary_expanded = false;
+                app.stamp_summary_all = Some(false);
             }
             if ui.button(tl!("Export…")).clicked() {
                 export = Some((doc.path.clone().unwrap_or_default(), stamp_summary_text(&groups)));
@@ -2368,7 +2370,7 @@ fn stamp_summary(app: &mut SamlutPdfApp, ctx: &egui::Context) {
         ui.label(format!("{total} stamp(s) in {} group(s)", groups.len()));
         egui::ScrollArea::vertical().show(ui, |ui| {
             for group in &groups {
-                egui::CollapsingHeader::new(&group.name).id_salt(&group.name).open(Some(expanded)).show(ui, |ui| {
+                egui::CollapsingHeader::new(&group.name).id_salt(&group.name).default_open(true).open(all).show(ui, |ui| {
                     for occ in &group.occurrences {
                         let label = format!("page {} - {} - {}", occ.page + 1, occ.date, occ.author);
                         if ui.selectable_label(false, label).clicked() {

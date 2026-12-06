@@ -322,9 +322,11 @@ pub struct SamlutPdfApp {
     pub session: Session,
     /// The Note Summary dialog is open (`summary.notes`): the recovered action as our own window.
     pub note_summary_open: bool,
-    /// The Stamp Summary window is open (`summary.stamps`), and whether its groups are expanded.
+    /// The Stamp Summary window is open (`summary.stamps`), and a PENDING Expand All/Collapse All
+    /// override: the buttons set it, the next frame applies it once and clears it, so a group`s own
+    /// chevron still toggles that group afterwards.
     pub stamp_summary_open: bool,
-    pub stamp_summary_expanded: bool,
+    pub stamp_summary_all: Option<bool>,
 
     /// The interface language signature status captions were last drawn in.
     pub(crate) status_captions_lang: Option<i18n::Lang>,
